@@ -379,3 +379,38 @@ body:has(.fan-home) .header-cta{border-radius:24px;border-color:#be2448;padding:
 .izumi-landing-features{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.izumi-landing-features article{background:#261d29;border:1px solid #816576;border-radius:10px;padding:14px;min-width:0;display:flex;flex-direction:column;gap:8px}.izumi-landing-features img,.izumi-landing-nfc{display:block;width:100%;aspect-ratio:4/3;object-fit:contain;background:#18131b;border-radius:8px}.izumi-landing-nfc{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;color:#ffb8ca}.izumi-landing-features h3{font-size:18px}.izumi-landing-features p{color:#e4d6df;font-size:14px}.izumi-landing-features .izumi-outline{margin-top:auto;align-self:flex-start}
 .izumi-landing-flow{padding:clamp(14px,3vw,24px);background:#261d29;border:1px solid #816576;border-radius:12px}.izumi-landing-flow ol{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.izumi-landing-flow li{display:grid;gap:5px;padding:12px 9px;background:#382b3b;border-radius:7px;color:#fff5f7;font-size:14px}.izumi-landing-flow li b{color:#ffb8ca;font-size:12px}.izumi-landing-flow p{color:#e4d6df;font-size:14px}.izumi-directory-card[aria-current=page]{border-color:#ffb8ca;background:#623046}
 @media(max-width:740px){.izumi-page .izumi-landing-hero{grid-template-columns:1fr;grid-template-areas:"heading" "photo" "booking";gap:10px;padding:12px}.izumi-page .izumi-landing-heading h1{font-size:clamp(28px,7.8vw,44px)}.izumi-landing-heading p:not(.izumi-overline):not(.izumi-landing-subtitle){font-size:14px}.izumi-landing-hero .izumi-hero-photo img{max-height:260px}.izumi-landing-booking .izumi-reservation-panel{padding:12px}.izumi-landing-artist{grid-template-columns:minmax(85px,105px) minmax(0,1fr);gap:12px}.izumi-landing-artist blockquote{font-size:14px}.izumi-landing-artist .izumi-outline{white-space:normal;text-align:center}.izumi-landing-features{grid-template-columns:1fr 1fr;gap:8px}.izumi-landing-features article{padding:9px}.izumi-landing-features h3{font-size:15px}.izumi-landing-features .izumi-outline{font-size:12px;padding:8px;min-height:44px}.izumi-landing-flow ol{grid-template-columns:1fr}.izumi-landing-flow li{display:flex;align-items:center;gap:12px}}
+
+/* Discovery-first public homepage; show actual available projects before service explanations. */
+.fan-home-discovery-first .fan-home-intro{padding:22px 0 8px}
+.fan-home-intro .fan-kicker{font-size:11px;margin-bottom:7px}
+.fan-home-intro h1{font-size:clamp(29px,5vw,52px);font-weight:850;letter-spacing:-.05em;line-height:1.2;margin:0 0 8px}
+.fan-intro-break{display:none}
+.fan-home-intro>p:not(.fan-kicker){font-size:15px;line-height:1.65;color:#e1d5e1;margin:0}
+.fan-home-jump{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0 0}
+.fan-home-jump a{display:flex;align-items:center;padding:7px 11px;min-height:38px;border:1px solid #70586a;border-radius:6px;background:#251d2a;color:#fff5f7;font-size:12px;font-weight:700}
+.fan-home-jump a:first-child{background:#a5002b;border-color:#ff8da6}
+.fan-home-jump a:focus-visible,.fan-catalog-filters summary:focus-visible{outline:3px solid #ffdd8c;outline-offset:2px}
+.fan-home-discovery-first>.fan-discovery{margin-top:8px}
+.fan-home-discovery-first .fan-discovery .section-head{margin-bottom:10px;padding-bottom:10px}
+.fan-home-discovery-first .fan-discovery .section-head h2{font-size:clamp(25px,3.2vw,35px)}
+.fan-catalog-filters{border:1px solid #675360;border-radius:7px;padding:8px 10px;margin:8px 0;background:#251e2b;color:#f6edf4}
+.fan-catalog-filters summary{cursor:pointer;font-size:13px;font-weight:700;line-height:1.6}
+.fan-catalog-filters[open] summary{margin-bottom:10px}
+.fan-home-discovery-first .fan-single-release{grid-template-columns:1fr;max-width:none}
+.fan-home-discovery-first .fan-single-release .discover-card>a{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);grid-template-areas:"art detail" "art body";align-items:start}
+.fan-home-discovery-first .fan-single-release .release-art{grid-area:art;align-self:stretch;aspect-ratio:auto;min-height:100%;background:#18131c}
+.fan-home-discovery-first .fan-single-release .release-img{width:100%;height:100%;object-fit:contain;display:block}
+.fan-home-discovery-first .fan-single-release .release-detail{grid-area:detail;padding:16px 0 4px;margin:0 16px;border:0}
+.fan-home-discovery-first .fan-single-release .release-detail h3{font-size:clamp(19px,3vw,28px);line-height:1.2;overflow-wrap:anywhere}
+.fan-home-discovery-first .fan-single-release .artist-tag{font-size:13px;color:#ffb8ca}
+.fan-home-discovery-first .fan-single-release .fan-card-body{grid-area:body;padding:4px 16px 16px}
+.fan-home-discovery-first .fan-single-release .fan-card-progress>div,.fan-home-discovery-first .fan-single-release .fan-card-progress strong{font-size:13px}
+.fan-home-discovery-first .fan-single-release .fan-card-date{font-size:13px}
+.fan-home-discovery-first .fan-single-release .fan-card-footer>strong{font-size:20px}
+.fan-home-discovery-first .fan-single-release .fan-card-footer>span{display:block;padding:10px 12px;background:#a5002b;color:#fff;border:1px solid #ff8da6;border-radius:7px;text-align:center;min-height:40px;font-size:13px}
+.fan-home-discovery-first .fan-home-steps{list-style:none;padding:0;margin:14px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.fan-home-steps li{display:flex;gap:10px;align-items:flex-start;padding:14px;background:#302735;border:1px solid #786575;border-radius:9px;min-width:0}
+.fan-home-steps li>b{font-size:17px;color:#ffb8ca;line-height:1.5}
+.fan-home-steps h3{font-size:16px;margin-bottom:4px}.fan-home-steps p{font-size:13px;color:#e4d6df;line-height:1.65}
+.fan-home-refund{font-size:13px;line-height:1.7;color:#f5dce7;border-left:3px solid #ff8da6;padding:8px 12px;background:#382331;margin:12px 0}
+@media(max-width:700px){.fan-home-discovery-first .fan-home-intro{padding:16px 0 4px}.fan-home-intro h1{font-size:clamp(25px,7vw,34px);margin-bottom:5px}.fan-home-intro>p:not(.fan-kicker){font-size:13px}.fan-home-jump{gap:5px;margin-top:9px}.fan-home-jump a{padding:5px 8px;min-height:34px;font-size:11px}.fan-home-discovery-first>.fan-discovery{margin-top:6px;padding:12px!important}.fan-home-discovery-first .fan-single-release .discover-card>a{grid-template-columns:1fr;grid-template-areas:"art" "detail" "body"}.fan-home-discovery-first .fan-single-release .release-art{aspect-ratio:16/10;min-height:0}.fan-home-discovery-first .fan-single-release .release-detail{margin:0 11px;padding-top:11px}.fan-home-discovery-first .fan-single-release .fan-card-body{padding:0 11px 11px}.fan-home-discovery-first .fan-single-release .fan-card-footer>span{width:100%}.fan-home-discovery-first .fan-home-steps{grid-template-columns:1fr;gap:7px}.fan-home-steps li{padding:11px}}
