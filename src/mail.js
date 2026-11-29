@@ -137,7 +137,8 @@ async function startVerification(request, env, campaign, cancel = false, lookup 
   const body = await readBody(request);
   const email = asEmail(body?.email);
   if (!validEmail(email)) return json({ error: "メールアドレスをご確認ください。" }, 400);
-  const { reserved, capacity, unlimited } = await publicData(env, campaign);
+  const { reserved, capacity, unlimited, accepting } = await publicData(env, campaign);
+  if (!cancel && !lookup && !accepting) return json({ error: "現在、予約を受け付けていません。" }, 409);
   if (!cancel && !lookup && !unlimited && reserved >= capacity) return json({ error: "予定数に達しました。" }, 409);
   const now = Date.now();
   const id = crypto.randomUUID();
