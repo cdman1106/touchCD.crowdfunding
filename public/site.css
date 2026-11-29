@@ -321,3 +321,41 @@ body:has(.fan-home) .header-cta{border-radius:24px;border-color:#be2448;padding:
 
 /* Provided live flyer: preserve the whole poster, never crop. */
 .izumi-live-event .izumi-event-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:22px}.izumi-live-flyer{width:100%;max-width:440px;min-width:0;justify-self:center;margin:0;border-radius:8px;overflow:hidden;background:#291a32;border:1px solid #ad895d}.izumi-live-flyer img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;aspect-ratio:440/613}.izumi-event-datetime{font-weight:750;color:#f4d7a5;margin:12px 0!important}.izumi-event-details{min-width:0}.izumi-event-details a{overflow-wrap:anywhere}@media(max-width:740px){.izumi-live-event .izumi-event-grid{grid-template-columns:minmax(0,1fr);gap:18px}.izumi-live-flyer{border-radius:6px}.izumi-event-details h2{margin-bottom:6px}}
+
+/* Public site navigation and readable dark cards; leave reservation dialogs and admin untouched. */
+.fan-home .fan-silver,.fan-artist-directory .fan-silver{background:#211b27;color:#fff5f7;border-color:#675360;box-shadow:none}
+.fan-silver .section-head{border-color:#675360}
+.fan-silver .section-head>span,.fan-silver .section-head strong,.fan-discover-kicker,.fan-artist .fan-kicker,.fan-silver .fan-text-link,.fan-silver .reservation-label{color:#ffb8ca}
+.fan-discover-tools label,.fan-discover-count,.fan-discover-note,.fan-silver .reservation-common-note{color:#e4d6df}
+.fan-discover-tools input,.fan-discover-tools select,.fan-filter-row button{color-scheme:dark;background:#302735;color:#fff5f7;border-color:#786575}
+.fan-discover-tools input::placeholder{color:#c8b7c3}
+.fan-filter-row button[aria-pressed=true]{background:#a5002b;color:#fff;border-color:#ff9fb4}
+.fan-discovery .discover-card{background:#302735;color:#fff5f7;border-color:#786575}
+.fan-discovery .discover-card h3,.fan-discovery .artist-tag,.fan-card-progress strong,.fan-card-footer>strong{color:#fff5f7}
+.fan-card-progress>div,.fan-card-date,.fan-card-footer>strong small,.izumi-public-card .fan-card-footer>small,.izumi-public-card-profile{color:#e4d6df}
+.fan-card-footer{border-color:#786575}.fan-card-footer>span,.izumi-public-card-lead{color:#ffb8ca}
+.fan-home .reservation-explain-steps li,.fan-home .reservation-minimum,.fan-home .reservation-benefit,.fan-home .fan-guide-fold,.fan-home .reservation-example-flow li:not(.production-node){background:#302735;color:#fff5f7;border-color:#786575}
+.fan-home .reservation-explain-steps p,.fan-home .reservation-node-caption,.fan-home .reservation-node-label{color:#e4d6df}
+.fan-home .reservation-step-mark,.fan-home .reservation-number,.fan-home .reservation-benefit h3,.fan-home .reservation-benefit li:before{color:#ffb8ca}
+.fan-home .reservation-refund{background:#382331;color:#fff5f7}.fan-home .reservation-refund strong{color:#ffb8ca}
+.izumi-section-menu{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:14px 0 24px}
+.izumi-section-menu a{min-width:0;display:flex;align-items:center;gap:6px;min-height:46px;padding:8px;border:1px solid #816576;border-radius:7px;background:#302331;color:#fff5f7;font-size:13px;font-weight:700;line-height:1.45;overflow-wrap:anywhere;text-decoration:none}
+.izumi-section-menu a small{color:#ffbbcf;font-size:11px;flex:none}
+.izumi-section-menu a[aria-current=page]{background:#623046;border-color:#ffb8ca;box-shadow:inset 0 -3px #ffb8ca}
+.izumi-section-menu a:focus-visible,.izumi-directory-card:focus-visible,.izumi-quick-links a:focus-visible{outline:3px solid #ffdd8c;outline-offset:2px}
+.izumi-multipage section{scroll-margin-top:90px;margin:24px 0}
+.izumi-directory-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.izumi-directory-card{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;background:#302331;border:1px solid #816576;border-radius:10px;padding:14px;color:#fff5f7;text-decoration:none;min-height:68px}
+.izumi-directory-card span{font-size:13px;color:#e4d6df;grid-row:2;grid-column:1}.izumi-directory-card b{grid-column:2;grid-row:1/3;color:#ffb8ca}
+.izumi-subpage-title h1{font-size:clamp(28px,5vw,44px);line-height:1.35;margin:5px 0 12px}
+.izumi-detail-panel{background:#241d28;border:1px solid #816576;border-radius:12px;padding:clamp(15px,3vw,26px)}
+.izumi-detail-panel p,.izumi-detail-panel small{color:#f0e1e8;font-size:15px;overflow-wrap:anywhere}
+.izumi-simple-steps{padding-left:1.5rem;display:grid;gap:12px;margin:12px 0 25px}.izumi-simple-steps li{padding:8px 10px;background:#302331;border-radius:6px}.izumi-simple-steps li strong{color:#ffcfda}
+.izumi-detail-panel .izumi-receive-grid>div{padding:14px;min-width:0}.izumi-detail-panel .izumi-receive-grid strong{color:#ffcfda;font-size:17px}
+.izumi-quick-links{display:grid;gap:6px;margin:14px 0}.izumi-quick-links a{display:block;padding:10px 12px;border:1px solid #816576;border-radius:6px;color:#ffe5ed;background:#302331;text-decoration:underline;font-size:14px;min-height:42px}
+.izumi-section-pager,.izumi-section-bottom{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0}.izumi-section-pager a,.izumi-section-bottom a{flex:1;text-align:center;min-width:130px;white-space:normal}
+.izumi-fixed-reserve{display:none}
+.izumi-page #purchase-notices,.izumi-page .izumi-faq .faq{background:#241d28;color:#fff5f7;border:1px solid #816576;border-radius:9px;padding:16px}
+.izumi-page #purchase-notices dd,.izumi-page #purchase-notices p,.izumi-page #purchase-notices a,.izumi-page .izumi-faq p,.izumi-page .izumi-faq a{color:#f0e1e8}
+.izumi-page .izumi-faq a,.izumi-page #purchase-notices a{text-decoration:underline}
+@media(max-width:740px){.izumi-section-menu{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.izumi-section-menu a{font-size:13px}.izumi-directory-grid{grid-template-columns:1fr}.izumi-fixed-reserve{display:block;position:fixed;bottom:0;left:0;right:0;z-index:20;background:#211923;border-top:1px solid #816576;padding:8px 14px calc(8px + env(safe-area-inset-bottom));text-align:center}.izumi-fixed-reserve a{display:block;margin:0}.izumi-multipage:has(.izumi-fixed-reserve){padding-bottom:90px}.izumi-section-bottom a{flex-basis:100%}}

@@ -373,6 +373,11 @@ async function handleRequest(request, env) {
     }
     if (["/preview/izumi-wada/artist", "/works/izumi-wada/artist"].includes(pathname)) return assetResponse(request, "/", izumiStoryPage(request, "artist"));
     if (["/preview/izumi-wada/making", "/works/izumi-wada/making"].includes(pathname)) return assetResponse(request, "/", izumiStoryPage(request, "making"));
+    const izumiSubpage = pathname.match(/^\/(?:works|preview)\/izumi-wada\/(product|experience|payment|delivery|live|faq|reserve)\/?$/);
+    if (izumiSubpage) {
+      const campaign = await findCampaign(env, { id: izumiCampaignId });
+      return assetResponse(request, "/", izumiWadaPreview(request, campaign ? await publicData(env, campaign) : null, izumiSubpage[1]));
+    }
     if (pathname === "/") {
       const rows = await catalog(env);
       const real = rows.filter((project) => !project.demo);
