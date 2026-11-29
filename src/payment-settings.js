@@ -66,7 +66,7 @@ function paymentGuide(campaign, { name, quantity, price, fulfillment, shipping_f
     `お支払い期限：${paymentDate.format(new Date(deadline))}（日本時間）`,
     `お受け取り：${shipping ? `自宅配送（${campaign.shippingNote || "成立後に発送案内"}）` : campaign.pickup}`,
     "",
-    "お支払い方法：Stripe決済（クレジットカード・対応デビットカード・PayPay・Apple Pay・Google Pay。表示される方法は利用条件によります。）",
+    "お支払い方法：Stripe決済（クレジットカード・対応デビットカード・PayPay・Apple Pay・Google Pay。表示される方法は利用条件によります。銀行振込は決済画面で利用可能な場合に選択できます。振込の場合は期限内の入金確認が必要です。）",
     "お支払い後のお客様都合によるキャンセル・返品はお受けできません。",
     `返品・不良品対応（特定商取引法に基づく表記）：${disclosureUrl}`,
     `決済リンク：${link}`,
