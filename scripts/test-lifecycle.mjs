@@ -248,6 +248,17 @@ async function fanFlow(){
     await manage({action:"audio",title:"Fixture audio",url:"javascript:alert(1)",approved:true,rightsConfirmed:true},400);
     await manage({action:"audio",title:"Fixture audio",url:"https://audio.example.test/song.mp3",approved:true,rightsConfirmed:true});
     check("承認済み音源の公開",(await fan(undefined)).audio.title==="Fixture audio");
+    const encoded=btoa("ID3"+"x".repeat(200));
+    await manage({action:"audioUpload",title:"Uploaded",base64:encoded,approved:true},400);
+    await manage({action:"audioUpload",title:"Uploaded",base64:btoa("not audio"),approved:true,rightsConfirmed:true},400);
+    await manage({action:"audioUpload",title:"Uploaded",base64:encoded,approved:true,rightsConfirmed:true});
+    const audio=(await fan(undefined)).audio;
+    check("MP3直接登録と公開URL",audio.title==="Uploaded"&&audio.url.endsWith("/fan-audio/fixture.mp3"));
+    const streamed=await run("/fan-audio/fixture.mp3",undefined,"GET",false,{Range:"bytes=0-2"});
+    check("MP3範囲再生",streamed.status===206&&streamed.headers.get("Content-Type")==="audio/mpeg"&&await streamed.text()==="ID3");
+    await manage({action:"audio",title:audio.title,url:audio.url,approved:false});
+    check("非公開にしたMP3は直接URLでも取得不可",(await run("/fan-audio/fixture.mp3")).status===404);
+
     await manage({action:"poll",question:"Which?",options:["A","B"],open:false});
     check("アンケート下書き非公開",!(await fan(undefined)).poll);
     await manage({action:"poll",question:"Which?",options:["A","B"],open:true});

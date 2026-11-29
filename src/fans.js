@@ -1,5 +1,6 @@
 const fanSchema = ["CREATE TABLE IF NOT EXISTS fan_visits (campaign_id TEXT NOT NULL, visitor TEXT NOT NULL, source TEXT NOT NULL, medium TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(campaign_id,visitor))","CREATE TABLE IF NOT EXISTS fan_attribution (reservation_id TEXT PRIMARY KEY REFERENCES reservations(id) ON DELETE CASCADE, source TEXT NOT NULL, medium TEXT NOT NULL)","CREATE TABLE IF NOT EXISTS fan_messages (reservation_id TEXT PRIMARY KEY REFERENCES reservations(id) ON DELETE CASCADE, campaign_id TEXT NOT NULL, nickname TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')), created_at INTEGER NOT NULL)","CREATE TABLE IF NOT EXISTS fan_posts (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)","CREATE TABLE IF NOT EXISTS fan_content (campaign_id TEXT PRIMARY KEY, audio_title TEXT NOT NULL DEFAULT '', audio_url TEXT NOT NULL DEFAULT '', audio_approved INTEGER NOT NULL DEFAULT 0, poll_id TEXT NOT NULL DEFAULT '', question TEXT NOT NULL DEFAULT '', options TEXT NOT NULL DEFAULT '[]', poll_open INTEGER NOT NULL DEFAULT 0)","CREATE TABLE IF NOT EXISTS fan_votes (poll_id TEXT NOT NULL, voter TEXT NOT NULL, choice INTEGER NOT NULL, PRIMARY KEY(poll_id,voter))","CREATE TABLE IF NOT EXISTS fan_challenges (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, email TEXT NOT NULL, purpose TEXT NOT NULL, digest TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, UNIQUE(campaign_id,email,purpose))","CREATE TABLE IF NOT EXISTS fan_subscriptions (id TEXT PRIMARY KEY, scope TEXT NOT NULL, target TEXT NOT NULL, email TEXT NOT NULL, created_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, UNIQUE(scope,target,email))","CREATE TABLE IF NOT EXISTS fan_notices (subscription_id TEXT NOT NULL, event TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(subscription_id,event))","CREATE INDEX IF NOT EXISTS fan_subscriptions_target ON fan_subscriptions(scope,target,active)","CREATE INDEX IF NOT EXISTS fan_posts_campaign ON fan_posts(campaign_id,published,created_at)","CREATE INDEX IF NOT EXISTS fan_visits_campaign ON fan_visits(campaign_id,source,medium)"];
 
+fanSchema.push("CREATE TABLE IF NOT EXISTS fan_audio_files (campaign_id TEXT PRIMARY KEY, base64 TEXT NOT NULL)");
 const fanReady = new WeakSet();
 async function ensureFanFeatures(db) {
   if (fanReady.has(db)) return;
@@ -111,8 +112,16 @@ async function fanManage(request,env,c) {
     return json({visits:visits.results,reserved:reserved.results,messages:messages.results,posts:posts.results,content,votes,subscriptions:subscriptions.results,notices:notices.results});
   }
   if(request.method!=="PUT")return json({error:"操作できません。"},405);
-  const b=await readBody(request),a=b?.action,now=Date.now();
-  if(a==="moderate"){
+  const b=await readBody(request,850000),a=b?.action,now=Date.now();
+  if(a==="audioUpload"){
+    const title=fanText(b.title,100),encoded=b.base64;
+    if(!title||b.rightsConfirmed!==true||b.approved!==true)return json({error:"楽曲名と公開許可・公開への同意を確認してください。"},400);
+    if(typeof encoded!=="string"||encoded.length>800000||!(/^[A-Za-z0-9+/]+={0,2}$/).test(encoded))return json({error:"600KB以内のMP3を選択してください。"},400);
+    let bytes;try{bytes=atob(encoded);}catch{return json({error:"無効なMP3ファイルです。"},400);}
+    if(bytes.length<128||bytes.length>600000||!(bytes.startsWith("ID3")||(bytes.charCodeAt(0)===255&&(bytes.charCodeAt(1)&224)===224)))return json({error:"600KB以内のMP3を選択してください。"},400);
+    const url=fanOrigin+"/fan-audio/"+encodeURIComponent(c.id)+".mp3";
+    await db.batch([db.prepare("INSERT INTO fan_audio_files VALUES(?,?) ON CONFLICT(campaign_id) DO UPDATE SET base64=excluded.base64").bind(c.id,encoded),db.prepare("INSERT INTO fan_content(campaign_id,audio_title,audio_url,audio_approved) VALUES(?,?,?,1) ON CONFLICT(campaign_id) DO UPDATE SET audio_title=excluded.audio_title,audio_url=excluded.audio_url,audio_approved=1").bind(c.id,title,url)]);
+  }else if(a==="moderate"){
     if(!uuidLike(b.id)||!["approved","rejected","pending"].includes(b.status))return json({error:"操作をご確認ください。"},400);
     await db.prepare("UPDATE fan_messages SET status=? WHERE reservation_id=? AND campaign_id=?").bind(b.status,b.id,c.id).run();
   }else if(a==="post"){
@@ -167,4 +176,26 @@ async function runFanNotices(env){
     const sent=await sendMail(env,r.email,subject,body,"fan-notice/"+r.sid+"/"+event);
     await db.prepare("UPDATE fan_notices SET status=? WHERE subscription_id=? AND event=?").bind(sent?"sent":"failed",r.sid,event).run();
   }
+}
+
+async function serveFanAudio(request,env,id){
+  if(!env.DB||!["GET","HEAD"].includes(request.method))return new Response(null,{status:404});
+  const c=await findCampaign(env,{id});
+  if(!c||c.demo)return new Response(null,{status:404});
+  await ensureFanFeatures(env.DB);
+  const row=await env.DB.prepare("SELECT f.base64 FROM fan_audio_files f JOIN fan_content c ON c.campaign_id=f.campaign_id WHERE f.campaign_id=? AND c.audio_approved=1 AND c.audio_url=?").bind(id,fanOrigin+"/fan-audio/"+encodeURIComponent(id)+".mp3").first();
+  if(!row)return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
+  const bytes=Uint8Array.from(atob(row.base64),c=>c.charCodeAt(0)),size=bytes.length;
+  const headers={"Content-Type":"audio/mpeg","Cache-Control":"no-store","Accept-Ranges":"bytes","X-Content-Type-Options":"nosniff"};
+  let start=0,end=size-1,status=200;
+  const range=request.headers.get("Range");
+  if(range){
+    const m=range.match(/^bytes=(\d*)-(\d*)$/);
+    if(!m||(!m[1]&&!m[2]))return new Response(null,{status:416,headers:{...headers,"Content-Range":"bytes */"+size}});
+    if(!m[1])start=Math.max(0,size-Number(m[2]));else {start=Number(m[1]);if(m[2])end=Math.min(end,Number(m[2]));}
+    if(start>=size||start>end)return new Response(null,{status:416,headers:{...headers,"Content-Range":"bytes */"+size}});
+    status=206;headers["Content-Range"]="bytes "+start+"-"+end+"/"+size;
+  }
+  headers["Content-Length"]=String(end-start+1);
+  return new Response(request.method==="HEAD"?null:bytes.slice(start,end+1),{status,headers});
 }

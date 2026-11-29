@@ -364,6 +364,8 @@ async function handleRequest(request, env) {
   const { pathname, origin } = url;
   const route = parseRelease(pathname);
   if(pathname==="/fan-unsubscribe")return fanUnsubscribe(request,env,url);
+  const fanAudio=pathname.match(/^\/fan-audio\/([a-zA-Z0-9_-]+)\.mp3$/);
+  if(fanAudio)return serveFanAudio(request,env,fanAudio[1]);
   if (pathname === "/api/stripe/webhook" && request.method === "POST") return stripeWebhook(request,env);
   const deliveryInvite=pathname.match(/^\/delivery-payment\/([a-f0-9-]{72})$/);
   if(deliveryInvite)return startDeliveryCheckout(request,env,deliveryInvite[1]);

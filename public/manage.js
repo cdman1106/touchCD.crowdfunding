@@ -526,11 +526,26 @@ async function loadFanAdmin(projectId){
   const audioForm=document.createElement("form"),c=result.content||{};
   const audioTitle=fanAdminField(audioForm,"楽曲名","title",c.audio_title);audioTitle.maxLength=100;
   const audioUrl=fanAdminField(audioForm,"直接音声ファイルURL（HTTPS・MP3等）","url",c.audio_url,"url");audioUrl.maxLength=1000;
+  const audioFile=fanAdminField(audioForm,"試聴用MP3を直接アップロード（600KB以内）","file","","file");audioFile.accept=".mp3,audio/mpeg";
+  if(projectId==="izumi-wada-jazz-date"&&!audioTitle.value)audioTitle.value="JUST THE TWO OF US / IZUMI WADA（30秒試聴）";
   const audioOn=fanAdminField(audioForm,"試聴を公開する","approved",!!c.audio_approved,"checkbox");
   const rights=fanAdminField(audioForm,"アーティスト本人・権利者から一般公開の承認を得ています（保存ごとに確認）","rights",false,"checkbox");
   const audioSave=fanAdminEl("button","試聴設定を保存","primary");audioSave.type="submit";
   audioForm.append(fanAdminEl("p","購入者限定音源や未承認の音源を公開しないでください。承認されるまではファン側に表示されません。","field-note"),audioSave);
-  audioForm.addEventListener("submit",e=>{e.preventDefault();action({action:"audio",title:audioTitle.value,url:audioUrl.value,approved:audioOn.checked,rightsConfirmed:rights.checked},audioSave);});
+  audioForm.addEventListener("submit",async e=>{
+    e.preventDefault();
+    const file=audioFile.files[0];
+    if(!file){action({action:"audio",title:audioTitle.value,url:audioUrl.value,approved:audioOn.checked,rightsConfirmed:rights.checked},audioSave);return;}
+    if(file.size>600000||!file.name.toLowerCase().endsWith(".mp3")){feedback.textContent="600KB以内のMP3を選択してください。";return;}
+    if(!audioOn.checked||!rights.checked||!audioTitle.value.trim()){feedback.textContent="楽曲名・公開設定・権利者の承認を確認してください。";return;}
+    audioSave.disabled=true;
+    try{
+      const data=new Uint8Array(await file.arrayBuffer());let raw="";
+      for(let i=0;i<data.length;i+=8192)raw+=String.fromCharCode(...data.subarray(i,i+8192));
+      if(selected!==projectId)return;
+      await action({action:"audioUpload",title:audioTitle.value,base64:btoa(raw),approved:true,rightsConfirmed:true},audioSave);
+    }catch(e){feedback.textContent=e.message;audioSave.disabled=false;}
+  });
   section.append(audioForm,fanAdminEl("h3","ファン参加型アンケート"));
   const pollForm=document.createElement("form");
   const question=fanAdminField(pollForm,"質問","question",c.question);question.required=true;question.maxLength=160;
