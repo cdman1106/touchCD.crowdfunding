@@ -72,7 +72,7 @@ function simulateStripe(){
 async function flow(success){
   const db=localDB(),stripe=simulateStripe(),mail=[];
   const {worker,runPaymentAutomation}=makeWorker(stripe.fakeFetch);
-  const env={DB:db,SHOW_DEMO_CAMPAIGNS:"0",RESERVATIONS_OPEN:"1",MAIL_PROVIDER:"cloudflare",MAIL_FROM:"fixture@example.test",EMAIL_VERIFICATION_SECRET:secret,STRIPE_SECRET_KEY:"fixture-only-api-key",STRIPE_WEBHOOK_SECRET:secret,STRIPE_PAYMENTS_ENABLED:"1",EMAIL:{async send(msg){mail.push(msg);}}};
+  const env={DB:db,SHOW_DEMO_CAMPAIGNS:"0",RESERVATIONS_OPEN:"1",MAIL_PROVIDER:"cloudflare",MAIL_FROM:"fixture@example.test",EMAIL_VERIFICATION_SECRET:secret,STRIPE_SECRET_KEY:"fixture-only-api-key",STRIPE_WEBHOOK_SECRET:secret,STRIPE_PAYMENTS_ENABLED:"1",ADMIN_EMAIL:"admin@example.test",EMAIL:{async send(msg){mail.push(msg);}}};
   const q="?artist=fixture&project=fixture";
   const run=(path,body,headers={})=>worker.fetch(new Request(origin+path,{method:body===undefined?"GET":"POST",headers:{Origin:origin,"Content-Type":"application/json",...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env);
   const call=async(path,body,status)=>{const r=await run(path,body);const result=await r.json();assert.equal(r.status,status,path+": "+JSON.stringify(result));return result;};
@@ -96,6 +96,37 @@ async function flow(success){
       await call("/api/reservations"+q,form,422);
       return reservation.id;
     }
+    if(success){
+      for(const path of ["/","/artists/fixture","/artists/fixture/fixture","/works/izumi-wada","/works/izumi-wada/artist","/works/izumi-wada/making","/works/izumi-wada/product","/works/izumi-wada/experience","/works/izumi-wada/payment","/works/izumi-wada/delivery","/works/izumi-wada/live","/works/izumi-wada/faq","/works/izumi-wada/reserve","/consultation","/tokushoho","/manage","/site.css","/app.js"]){const r=await run(path);check("公開ページ "+path,r.status===200);}
+      check("存在しないページは404",(await run("/not-a-real-page")).status===404);
+      check("未認証の管理情報は401",(await run("/api/manage/settings?id=fixture")).status===401);
+      check("異なるOriginからの予約は403",(await run("/api/verify-email"+q,{email:"fixture@example.test"},{Origin:"https://invalid.example.test"})).status===403);
+      const admin=await call("/api/admin-login/request",{},200);
+      const adminCode=mail.at(-1).text.match(/管理者ログインコード：(\d{8})/)[1];
+      await call("/api/admin-login/verify",{id:admin.id,code:adminCode==="00000000"?"11111111":"00000000"},401);
+      const auth=await call("/api/admin-login/verify",{id:admin.id,code:adminCode},200);
+      const headers={Authorization:"Bearer "+auth.token};
+      check("管理者メール認証・管理情報の閲覧",(await run("/api/manage/settings?id=fixture",undefined,headers)).status===200);
+      await call("/api/admin-login/verify",{id:admin.id,code:adminCode},401);
+      check("ログアウト後は管理情報を取得不可",(await run("/api/admin-login/logout",{},headers)).status===200&&(await run("/api/manage/settings?id=fixture",undefined,headers)).status===401);
+      const e="cancel-fixture@example.test";
+      await reserve(e,false);
+      const cancel=await call("/api/cancel-code"+q,{email:e},200),cc=codeFromMail();
+      await call("/api/cancel-reservation"+q,{email:e,verificationId:cancel.verificationId,code:cc==="000000"?"111111":"000000"},422);
+      const canceled=await call("/api/cancel-reservation"+q,{email:e,verificationId:cancel.verificationId,code:cc},200);
+      check("無料キャンセル後の個数・確認メール",canceled.cancelled&&canceled.confirmationSent&&db.sql.prepare("SELECT COUNT(*) AS n FROM reservations").get().n===0);
+      await call("/api/cancel-reservation"+q,{email:e,verificationId:cancel.verificationId,code:cc},422);
+      await reserve(e,false);
+      const again=await call("/api/cancel-code"+q,{email:e},200),againCode=codeFromMail();
+      await call("/api/cancel-reservation"+q,{email:e,verificationId:again.verificationId,code:againCode},200);
+      check("キャンセル後に同じメールで再予約可能",db.sql.prepare("SELECT COUNT(*) AS n FROM reservations").get().n===0);
+      const ex=await call("/api/verify-email"+q,{email:"expired@example.test"},200),exCode=codeFromMail();
+      db.sql.prepare("UPDATE email_verifications SET expires_at=0 WHERE id=?").run(ex.verificationId);
+      await call("/api/reservations"+q,{name:"Fixture",email:"expired@example.test",quantity:1,verificationId:ex.verificationId,code:exCode,consent:true,price:3000,fulfillment:"pickup"},422);
+      check("期限切れ認証コードでは予約できない",db.sql.prepare("SELECT COUNT(*) AS n FROM reservations").get().n===0);
+      await call("/api/consultation",{artist:"Fixture",email:"consultation@example.test",summary:"Fixture inquiry",consent:true,website:""},201);
+      check("無料相談フォームのメール送信",mail.at(-1).subject.includes("無料企画相談"));
+    }
     const id1=await reserve("one@example.test",false);
     await runPaymentAutomation(env);
     check(tag+" 目標未達時は決済案内なし",db.sql.prepare("SELECT count(*) AS n FROM stripe_orders").get().n===0);
@@ -106,6 +137,9 @@ async function flow(success){
     const guideCount=mail.filter(m=>m.subject.includes("お支払いのご案内")).length;
     await runPaymentAutomation(env);
     check(tag+" 案内の重複送信防止",guideCount===2&&mail.filter(m=>m.subject.includes("お支払いのご案内")).length===2);
+    const afterGuide=await call("/api/cancel-code"+q,{email:"one@example.test"},200),afterCode=codeFromMail();
+    await call("/api/cancel-reservation"+q,{email:"one@example.test",verificationId:afterGuide.verificationId,code:afterCode},409);
+    check(tag+" 決済案内後の自己キャンセル防止",db.sql.prepare("SELECT COUNT(*) AS n FROM reservations WHERE id=?").get(id1).n===1);
     const lookup=await call("/api/lookup-code"+q,{email:"two@example.test"},200),lookupCode=codeFromMail();
     const body={email:"two@example.test",verificationId:lookup.verificationId,code:lookupCode};
     const result=await call("/api/lookup-reservations"+q,body,200);
