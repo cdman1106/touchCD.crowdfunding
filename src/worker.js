@@ -379,6 +379,7 @@ async function handleRequest(request, env) {
       const campaign = await findCampaign(env, { id: izumiCampaignId });
       return assetResponse(request, "/", izumiWadaPreview(request, campaign ? await publicData(env, campaign) : null, izumiSubpage[1]));
     }
+    if (["/about","/guide","/for-artists"].includes(pathname)) return assetResponse(request, "/", home(request, [], pathname.slice(1)));
     if (pathname === "/") {
       const rows = await catalog(env);
       const real = rows.filter((project) => !project.demo);
