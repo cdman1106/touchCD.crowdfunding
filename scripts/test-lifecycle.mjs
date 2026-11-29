@@ -97,7 +97,11 @@ async function flow(success){
       return reservation.id;
     }
     if(success){
-      for(const path of ["/","/artists/fixture","/artists/fixture/fixture","/works/izumi-wada","/works/izumi-wada/artist","/works/izumi-wada/making","/works/izumi-wada/product","/works/izumi-wada/experience","/works/izumi-wada/payment","/works/izumi-wada/delivery","/works/izumi-wada/live","/works/izumi-wada/faq","/works/izumi-wada/reserve","/consultation","/tokushoho","/manage","/site.css","/app.js"]){const r=await run(path);check("公開ページ "+path,r.status===200);}
+      for(const path of ["/","/about","/guide","/for-artists","/artists/fixture","/artists/fixture/fixture","/works/izumi-wada","/works/izumi-wada/artist","/works/izumi-wada/making","/works/izumi-wada/product","/works/izumi-wada/experience","/works/izumi-wada/payment","/works/izumi-wada/delivery","/works/izumi-wada/live","/works/izumi-wada/faq","/works/izumi-wada/reserve","/consultation","/tokushoho","/manage","/site.css","/app.js"]){const r=await run(path);check("公開ページ "+path,r.status===200);}
+      const root=await (await run("/")).text(),about=await (await run("/about")).text(),guide=await (await run("/guide")).text(),artist=await (await run("/for-artists")).text();
+      check("トップは作品一覧を優先・長い説明なし",root.includes('id="releases"')&&!root.includes('id="guide"')&&!root.includes('id="about-touchcd"'));
+      check("4ページ共通メニューと現在地",[root,about,guide,artist].every(html=>(html.match(/class="fan-main-nav-number"/g)||[]).length===4&&(html.match(/aria-current="page"/g)||[]).length===1));
+      check("商品紹介・予約案内・アーティスト案内の独立",about.includes('id="product-examples"')&&about.includes('id="music-example"')&&guide.includes('id="guide"')&&artist.includes('id="artist-consultation"')&&!guide.includes('id="artist-consultation"'));
       check("存在しないページは404",(await run("/not-a-real-page")).status===404);
       check("未認証の管理情報は401",(await run("/api/manage/settings?id=fixture")).status===401);
       check("異なるOriginからの予約は403",(await run("/api/verify-email"+q,{email:"fixture@example.test"},{Origin:"https://invalid.example.test"})).status===403);

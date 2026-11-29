@@ -414,3 +414,18 @@ body:has(.fan-home) .header-cta{border-radius:24px;border-color:#be2448;padding:
 .fan-home-steps h3{font-size:16px;margin-bottom:4px}.fan-home-steps p{font-size:13px;color:#e4d6df;line-height:1.65}
 .fan-home-refund{font-size:13px;line-height:1.7;color:#f5dce7;border-left:3px solid #ff8da6;padding:8px 12px;background:#382331;margin:12px 0}
 @media(max-width:700px){.fan-home-discovery-first .fan-home-intro{padding:16px 0 4px}.fan-home-intro h1{font-size:clamp(25px,7vw,34px);margin-bottom:5px}.fan-home-intro>p:not(.fan-kicker){font-size:13px}.fan-home-jump{gap:5px;margin-top:9px}.fan-home-jump a{padding:5px 8px;min-height:34px;font-size:11px}.fan-home-discovery-first>.fan-discovery{margin-top:6px;padding:12px!important}.fan-home-discovery-first .fan-single-release .discover-card>a{grid-template-columns:1fr;grid-template-areas:"art" "detail" "body"}.fan-home-discovery-first .fan-single-release .release-art{aspect-ratio:16/10;min-height:0}.fan-home-discovery-first .fan-single-release .release-detail{margin:0 11px;padding-top:11px}.fan-home-discovery-first .fan-single-release .fan-card-body{padding:0 11px 11px}.fan-home-discovery-first .fan-single-release .fan-card-footer>span{width:100%}.fan-home-discovery-first .fan-home-steps{grid-template-columns:1fr;gap:7px}.fan-home-steps li{padding:11px}}
+
+/* Four main sections: compact navigation and clear individual page headings. */
+.fan-main-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding-top:14px;padding-bottom:5px}
+.fan-main-nav a{display:flex;align-items:center;justify-content:center;gap:7px;min-height:48px;padding:8px 6px;border:1px solid #756073;border-radius:8px;color:#fff5f7;background:#302735;font-size:14px;font-weight:700;text-align:center;line-height:1.4;text-decoration:none}
+.fan-main-nav a[aria-current=page]{background:#a5002b;border-color:#ff9fb4;box-shadow:inset 0 -3px #ffd4df}
+.fan-main-nav-number{font-size:11px;color:#ffc4d2}
+.fan-main-nav a:focus-visible,.fan-main-pager a:focus-visible{outline:3px solid #ffdd8c;outline-offset:2px}
+.fan-main-heading{padding-top:18px;padding-bottom:4px}.fan-main-heading h1{font-size:clamp(27px,5vw,44px);line-height:1.25;margin:5px 0 8px;color:#fff5f7}
+.fan-main-pages .fan-home-intro{padding-top:13px}
+.fan-main-pages .fan-home-quick,.fan-main-pages .fan-help-links{font-size:14px;line-height:1.8;background:#251e2b;border:1px solid #675360;padding:12px 15px;border-radius:8px;color:#f2e2eb}
+.fan-main-pages .fan-home-quick a,.fan-main-pages .fan-help-links a{color:#ffb8ca;text-decoration:underline}
+.fan-main-pager{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-top:20px}.fan-main-pager a{flex:1;min-width:130px;text-align:center;min-height:46px;white-space:normal}
+.fan-main-pages .fan-music{grid-template-columns:1fr;gap:10px}.fan-main-pages .fan-music small{display:block}.fan-music-demo{min-width:0}.fan-music-demo summary{cursor:pointer;padding:12px 0;color:#fff5f7;font-weight:700}.fan-music-demo .fan-device{margin:8px auto 0;max-width:340px}
+.fan-main-pages .fan-artist-detail{padding:clamp(15px,3vw,25px);border-radius:12px}.fan-main-pages .fan-artist-detail>p{color:#e4d6df;font-size:14px;line-height:1.8}
+@media(max-width:700px){.fan-main-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding-top:9px}.fan-main-nav a{min-height:44px;font-size:12px}.fan-main-heading{padding-top:12px}.fan-main-pages .fan-home-intro{padding-top:9px}.fan-main-pager a{font-size:13px}.fan-main-pages .fan-home-quick{font-size:13px}}

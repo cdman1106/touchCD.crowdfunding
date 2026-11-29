@@ -1,3 +1,9 @@
+// Preserve older homepage fragment links after the four-page split.
+if (location.pathname === "/") {
+  const legacy = {"#about-touchcd":"/about","#product-examples":"/about#product-examples","#music-example":"/about#music-example","#guide":"/guide","#artist-consultation":"/for-artists","#questions":"/guide#questions"};
+  const target=legacy[location.hash];
+  if(target){const next=new URL(target,location.origin);next.search=location.search;location.replace(next.href);}
+}
 const $ = (id) => document.getElementById(id);
 const set = (id, text) => { $(id).textContent = text; };
 const money = (amount) => `¥${amount.toLocaleString("ja-JP")}`;
