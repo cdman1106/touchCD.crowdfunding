@@ -59,6 +59,9 @@ function initializeBooking() {
     form.reset();
     verification.reset();
     verification.hidden = true;
+    reservation = null;
+    verificationId = null;
+    set("verification-error", "");
     $("receipt-example-link").hidden = true;
     $("form-intro").hidden = false;
     $("submit-reserve").disabled = false;
@@ -90,7 +93,7 @@ function initializeBooking() {
   $("mobile-reserve").addEventListener("click", openBooking);
   delivery.addEventListener("change", updateTotal);
   $("share-project").addEventListener("click", async () => {
-    const url = location.origin + location.pathname;
+    const url = new URL(view.dataset.sharePath || location.pathname, location.origin).href;
     try {
       if (navigator.share) await navigator.share({ title: document.title, url });
       else {
@@ -98,7 +101,7 @@ function initializeBooking() {
         set("share-result", "作品ページのURLをコピーしました。");
       }
     } catch (error) {
-      if (error.name !== "AbortError") set("share-result", "ブラウザの共有機能からURLをコピーしてください。");
+      if (error.name !== "AbortError") set("share-result", "共有できませんでした。作品URL：" + url);
     }
   });
 
@@ -116,6 +119,8 @@ function initializeBooking() {
 
   $("change-email").addEventListener("click", () => {
     round++;
+    reservation = null;
+    verificationId = null;
     $("submit-reserve").disabled = false;
     $("resend-code").disabled = false;
     $("verify-reserve").disabled = false;
@@ -131,12 +136,13 @@ function initializeBooking() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "もう一度お試しください。");
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result) throw new Error(result?.error || "通信に失敗しました。少し時間をおいてお試しください。");
     return result;
   }
 
   async function prepareCode(target, message) {
+    if (!reservation || !dialog.open) return;
     const current = round;
     target.disabled = true;
     set(message, "");
@@ -169,6 +175,7 @@ function initializeBooking() {
   $("resend-code").addEventListener("click", () => prepareCode($("resend-code"), "verification-error"));
   verification.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (!reservation || !verificationId || !dialog.open) return;
     const current = round;
     const submit = $("verify-reserve");
     const code = verification.elements.code.value.trim();

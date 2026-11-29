@@ -35,7 +35,7 @@ async function publicData(env, campaign) {
   const [settings, counts, payment, lifecycle] = await Promise.all([
     campaign.settings || getSettings(env.DB, campaign),
     campaign.counts || getCounts(env.DB, campaign),
-    env.DB && !campaign.counts && !campaign.demo ? getPaymentSettings(env.DB, campaign) : null,
+    env.DB && !campaign.demo ? getPaymentSettings(env.DB, campaign) : null,
     env.DB && !campaign.demo ? automationState(env.DB,campaign.id) : null,
   ]);
   const reserved = counts.reserved + settings.offline_reserved;
@@ -143,7 +143,7 @@ async function readBody(request, maxBytes = 18000) {
 }
 
 async function reserve(request, env, campaign) {
-  if (campaign.demo || !bookingOpen(env, campaign)) return json({ error: "現在、予約を受け付けていません。" }, 409);
+  if (campaign.demo || !bookingOpen(env, campaign) || (await automationState(env.DB, campaign.id))?.outcome) return json({ error: "現在、予約を受け付けていません。" }, 409);
 
   const form = await readBody(request);
   const name = typeof form?.name === "string" ? form.name.trim() : "";
@@ -183,6 +183,7 @@ async function reserve(request, env, campaign) {
     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
     WHERE EXISTS (SELECT 1 FROM email_verifications WHERE id = ? AND campaign_id = ? AND email = ? AND digest = ?
       AND expires_at > unixepoch('subsec') * 1000 AND attempts < 5)
+    AND NOT EXISTS (SELECT 1 FROM automation_campaigns WHERE campaign_id = ? AND outcome IS NOT NULL)
     AND ? > unixepoch('subsec') * 1000 AND (? = 0 OR EXISTS (
       SELECT 1 FROM projects WHERE id = ? AND reservation_open = 1 AND visibility <> 'draft'
       AND (julianday(deadline) > julianday('now') OR (? = 1 AND deadline = '')) AND price = ? AND (? = 0 OR shipping_fee = ?)
@@ -192,7 +193,7 @@ async function reserve(request, env, campaign) {
       COALESCE((SELECT capacity FROM campaign_settings WHERE campaign_id = ?), ?))
     ON CONFLICT(campaign_id, email) DO NOTHING
   `).bind(id, campaign.id, name, email, quantity, time, time, fulfillment, shipping ? shippingFee : 0, postalCode, shippingAddress,
-    verificationId, campaign.id, email, digest, campaign.closesAt, Number(Boolean(campaign.managed)), campaign.id, Number(isIzumiCampaign(campaign)), campaign.price,
+    verificationId, campaign.id, email, digest, campaign.id, campaign.closesAt, Number(Boolean(campaign.managed)), campaign.id, Number(isIzumiCampaign(campaign)), campaign.price,
     Number(shipping), shippingFee, Number(isIzumiCampaign(campaign)),
     campaign.id, quantity, campaign.id, campaign.id, defaults(campaign).capacity);
   const consume = db.prepare("DELETE FROM email_verifications WHERE id = ? AND EXISTS (SELECT 1 FROM reservations WHERE id = ?)")
@@ -206,7 +207,7 @@ async function reserve(request, env, campaign) {
     }
     return json({ error: "受付が終了したか、同じメールアドレスで受付済みです。変更の際はお問い合わせください。" }, 409);
   }
-  const confirmationSent = await sendMail(env,email,"【touchCD】無料予約完了", [name+" 様","無料予約を受け付けました。現時点のお支払いは0円です。","作品："+campaign.title,"予約番号："+id.slice(0,8).toUpperCase(),"予約個数："+quantity+"個","受取方法："+(shipping?"自宅配送":"会場受取"),"成立条件を満たした場合は、このメールアドレスに支払い案内を送ります。","無料予約のキャンセルは予約ページからメール認証で行えます。","予約ページ："+new URL("/artists/"+campaign.artistSlug+"/"+campaign.slug,request.url).href].join("\n\n"),"reservation-confirmation/"+id);
+  const confirmationSent = await sendMail(env,email,"【touchCD】無料予約完了", [name+" 様","無料予約を受け付けました。現時点のお支払いは0円です。","作品："+campaign.title,"予約番号："+id.slice(0,8).toUpperCase(),"予約個数："+quantity+"個","受取方法："+(shipping?"自宅配送":"会場受取"),"成立条件を満たした場合は、このメールアドレスに支払い案内を送ります。","無料予約のキャンセルは予約ページからメール認証で行えます。","予約ページ："+new URL(releasePath(campaign),request.url).href].join("\n\n"),"reservation-confirmation/"+id);
   return json({ id, confirmationSent }, 201);
 }
 
@@ -221,7 +222,7 @@ async function cancelReservation(request, env, campaign) {
   const check = "id = ? AND campaign_id = ? AND email = ? AND expires_at > unixepoch('subsec') * 1000 AND attempts < 5";
   const args = [verificationId, campaign.id, email];
   const attempt = db.prepare("UPDATE email_verifications SET attempts = attempts + 1 WHERE " + check + " AND digest <> ?").bind(...args, digest);
-  const remove = db.prepare("DELETE FROM reservations WHERE campaign_id = ? AND email = ? AND paid = 0 AND COALESCE(payment_url, '') = '' AND paid_receipt_id IS NULL AND pickup_at IS NULL AND NOT EXISTS (SELECT 1 FROM payment_receipts WHERE reservation_id = reservations.id) AND EXISTS (SELECT 1 FROM email_verifications WHERE " + check + " AND digest = ?)").bind(campaign.id, email, ...args, digest);
+  const remove = db.prepare("DELETE FROM reservations WHERE campaign_id = ? AND email = ? AND paid = 0 AND COALESCE(payment_url, '') = '' AND paid_receipt_id IS NULL AND pickup_at IS NULL AND NOT EXISTS (SELECT 1 FROM payment_receipts WHERE reservation_id = reservations.id) AND NOT EXISTS (SELECT 1 FROM stripe_orders WHERE reservation_id = reservations.id) AND NOT EXISTS (SELECT 1 FROM automation_campaigns WHERE campaign_id = reservations.campaign_id AND outcome IS NOT NULL) AND EXISTS (SELECT 1 FROM email_verifications WHERE " + check + " AND digest = ?)").bind(campaign.id, email, ...args, digest);
   const consume = db.prepare("DELETE FROM email_verifications WHERE " + check + " AND digest = ?").bind(...args, digest);
   const [, removed, verified] = await db.batch([attempt, remove, consume]);
   if (!verified.meta.changes) return json({ error: "認証コードが違うか、期限が切れています。最新のメールをご確認ください。" }, 422);
