@@ -198,7 +198,10 @@ async function reserve(request, env, campaign) {
     campaign.id, quantity, campaign.id, campaign.id, defaults(campaign).capacity);
   const consume = db.prepare("DELETE FROM email_verifications WHERE id = ? AND EXISTS (SELECT 1 FROM reservations WHERE id = ?)")
     .bind(verificationId, id);
-  const [, saved] = await db.batch([attempt, insert, consume]);
+  await ensureFanFeatures(db);
+  const [source,medium] = fanSource(form.attribution);
+  const attribution = db.prepare("INSERT INTO fan_attribution SELECT id,?,? FROM reservations WHERE id=?").bind(source,medium,id);
+  const [, saved] = await db.batch([attempt, insert, consume, attribution]);
   if (!saved.meta.changes) {
     const verification = await db.prepare("SELECT attempts, expires_at, digest FROM email_verifications WHERE id = ? AND campaign_id = ? AND email = ?")
       .bind(verificationId, campaign.id, email).first();
@@ -208,7 +211,7 @@ async function reserve(request, env, campaign) {
     return json({ error: "受付が終了したか、同じメールアドレスで受付済みです。変更の際はお問い合わせください。" }, 409);
   }
   const confirmationSent = await sendMail(env,email,"【touchCD】無料予約完了", [name+" 様","無料予約を受け付けました。現時点のお支払いは0円です。","作品："+campaign.title,"予約番号："+id.slice(0,8).toUpperCase(),"予約個数："+quantity+"個","受取方法："+(shipping?"自宅配送":"会場受取"),"成立条件を満たした場合は、このメールアドレスに支払い案内を送ります。","無料予約のキャンセルは予約ページからメール認証で行えます。","予約ページ："+new URL(releasePath(campaign),request.url).href].join("\n\n"),"reservation-confirmation/"+id);
-  return json({ id, confirmationSent }, 201);
+  return json({ id, confirmationSent, fanToken: await emailDigest(env,["fan-message",campaign.id,id]) }, 201);
 }
 
 async function cancelReservation(request, env, campaign) {
@@ -348,7 +351,7 @@ function assetResponse(request, pathname, asset, status = 200) {
     headers: {
       "Content-Type": mediaTypes[pathname],
       "Cache-Control": pathname.endsWith(".webp") ? "public, max-age=3600" : "no-cache",
-      "Content-Security-Policy": "default-src 'self'; img-src 'self' https: blob:; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; frame-src " + (pathname === "/consultation" || (pathname === "/" && ["/","/about"].includes(new URL(request.url).pathname)) ? "https://ippuku-event.cdman1106.workers.dev" : "'none'"),
+      "Content-Security-Policy": "default-src 'self'; img-src 'self' https: blob:; media-src 'self' https:; script-src 'self'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; frame-src " + (pathname === "/consultation" || (pathname === "/" && ["/","/about"].includes(new URL(request.url).pathname)) ? "https://ippuku-event.cdman1106.workers.dev" : "'none'"),
       "Referrer-Policy": "same-origin",
       "X-Content-Type-Options": "nosniff",
       ...(pathname === "/manage" ? { "X-Robots-Tag": "noindex, nofollow" } : {}),
@@ -360,6 +363,7 @@ async function handleRequest(request, env) {
   const url = new URL(request.url);
   const { pathname, origin } = url;
   const route = parseRelease(pathname);
+  if(pathname==="/fan-unsubscribe")return fanUnsubscribe(request,env,url);
   if (pathname === "/api/stripe/webhook" && request.method === "POST") return stripeWebhook(request,env);
   const deliveryInvite=pathname.match(/^\/delivery-payment\/([a-f0-9-]{72})$/);
   if(deliveryInvite)return startDeliveryCheckout(request,env,deliveryInvite[1]);
@@ -413,6 +417,7 @@ async function handleRequest(request, env) {
   const artist = url.searchParams.get("artist");
   const project = url.searchParams.get("project");
   const id = url.searchParams.get("id");
+  if(pathname==="/api/fans")return fanApi(request,env,await findCampaign(env,{artist,project}));
   if ((pathname === "/api/campaign" && request.method === "GET") ||
       (["/api/reservations", "/api/verify-email", "/api/cancel-code", "/api/cancel-reservation", "/api/lookup-code", "/api/lookup-reservations"].includes(pathname) && request.method === "POST")) {
     const campaign = await findCampaign(env, { artist, project });
@@ -436,6 +441,7 @@ async function handleRequest(request, env) {
     }
     const campaign = await findCampaign(env, { id }, true);
     if (!campaign) return json({ error: "作品が見つかりません。" }, 404);
+    if(pathname==="/api/manage/fans"){if(previewAccess)return json({error:"本番管理画面で操作してください。"},403);return fanManage(request,env,campaign);}
     if (pathname === "/api/manage/automation" && request.method === "PUT") {if(previewAccess)return json({error:"本番管理画面で設定してください。"},403);return saveAutomation(request,env,campaign);}
     const lifecycle=await automationState(env.DB,campaign.id);
     if(lifecycle?.outcome && request.method==="PUT" && ["/api/manage/payment-settings","/api/manage/settings","/api/manage/reservation","/api/manage/stripe-guide","/api/manage/payment-link"].includes(pathname))return json({error:"製造判定済みのため変更できません。"},409);
@@ -528,7 +534,7 @@ async function ensureReleaseDetails(db) {
 }
 
 export default {
-  async scheduled(controller,env,ctx){ctx.waitUntil(runPaymentAutomation(env));},
+  async scheduled(controller,env,ctx){ctx.waitUntil(Promise.allSettled([runPaymentAutomation(env),runFanNotices(env)]));},
   async fetch(request, env) {
     try {
       const { pathname } = new URL(request.url);

@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 
 const src=await readFile(new URL("../dist/server/index.js",import.meta.url),"utf8");
-const makeWorker=new Function("fetch",src.replace("export default {","const testedWorker = {")+"\nreturn {worker:testedWorker, runPaymentAutomation, decideCampaign, findCampaign, publicData};");
+const makeWorker=new Function("fetch",src.replace("export default {","const testedWorker = {")+"\nreturn {worker:testedWorker, runPaymentAutomation, runFanNotices, decideCampaign, findCampaign, publicData};");
 const origin="https://touchcd-crowdfunding.com";
 const secret="fixture-only-signing-secret-not-a-real-key";
 const tests=[];
@@ -198,5 +198,92 @@ async function flow(success){
 }
 await flow(true);
 await flow(false);
+
+async function fanFlow(){
+  const db=localDB(),mail=[],{worker,runFanNotices}=makeWorker(async()=>{throw Error("No external network");});
+  const env={DB:db,SHOW_DEMO_CAMPAIGNS:"0",RESERVATIONS_OPEN:"1",MAIL_PROVIDER:"cloudflare",MAIL_FROM:"fixture@example.test",EMAIL_VERIFICATION_SECRET:secret,ADMIN_TOKEN:"fixture-admin-token-not-a-production-key",EMAIL:{async send(m){mail.push(m);}}};
+  const q="?artist=fixture&project=fixture",admin="Bearer "+env.ADMIN_TOKEN;
+  const run=async(path,body,method,auth=false,extra={})=>worker.fetch(new Request(origin+path,{method:method||(body===undefined?"GET":"POST"),headers:{Origin:origin,"Content-Type":"application/json",...(auth?{Authorization:admin}:{}),...extra},...(body===undefined?{}:{body:JSON.stringify(body)})}),env);
+  const call=async(path,body,status=200,method,auth=false)=>{const r=await run(path,body,method,auth);const out=await r.json();assert.equal(r.status,status,path+": "+JSON.stringify(out));return out;};
+  const fan=(b,s=200)=>call("/api/fans"+q,b,s);
+  const manage=(b,s=200)=>call("/api/manage/fans?id=fixture",b,s,b?"PUT":"GET",true);
+  const otp=()=>mail.at(-1).text.match(/認証コード：(\d{6})/)[1];
+  async function verify(purpose,email,extra={}){
+    const {id}=await fan({action:"code",purpose,email,consent:true});const code=otp();
+    return {action:"confirm",purpose,email,id,code,consent:true,...extra};
+  }
+  try{
+    await run("/api/campaign"+q);
+    const future=new Date(Date.now()+25*3600000).toISOString();
+    db.sql.prepare("INSERT INTO artists(slug,name) VALUES('fixture','Fixture artist')").run();
+    db.sql.prepare("INSERT INTO projects(id,artist_slug,slug,title,price,deadline,visibility,reservation_open) VALUES('fixture','fixture','fixture','Fixture',3000,?,'listed',1)").run(future);
+    const first=await fan(undefined);check("ファン機能の初期公開は空",!first.audio&&!first.poll&&first.posts.length===0&&first.messages.length===0);
+    check("ファン管理の未認証アクセス拒否",(await run("/api/manage/fans?id=fixture")).status===401);
+    check("ファン機能の他Origin拒否",(await run("/api/fans"+q,{action:"visit"},undefined,false,{Origin:"https://other.example"})).status===403);
+    const visit={action:"visit",visitor:crypto.randomUUID(),source:"line",medium:"referral"};
+    await fan(visit);await fan(visit);
+    const {verificationId}=await call("/api/verify-email"+q,{email:"buyer@example.test"});
+    const reservation=await call("/api/reservations"+q,{name:"Fixture",email:"buyer@example.test",quantity:2,verificationId,code:otp(),price:3000,consent:true,fulfillment:"pickup",attribution:{source:"line",medium:"referral"}},201);
+    let m=await manage(undefined);
+    check("流入元の重複訪問除外と予約個数",m.visits[0].visits===1&&m.reserved[0].source==="line"&&m.reserved[0].reservations===1&&m.reserved[0].quantity===2);
+    const msg={action:"message",reservationId:reservation.id,token:reservation.fanToken,nickname:"Fixture fan",message:"応援しています",consent:true};
+    await fan({...msg,token:"bad"},403);await fan(msg);
+    check("未承認応援コメントは非公開",(await fan(undefined)).messages.length===0&&(await manage(undefined)).messages[0].status==="pending");
+    await manage({action:"moderate",id:reservation.id,status:"approved"});
+    const pub=await fan(undefined);
+    check("承認した応援コメントのみ公開・個人情報なし",pub.messages.length===1&&!JSON.stringify(pub).includes("buyer@example.test")&&!JSON.stringify(pub).includes(reservation.id));
+    await fan(msg,409);
+    await manage({action:"moderate",id:reservation.id,status:"rejected"});
+    check("コメント非公開化",(await fan(undefined)).messages.length===0);
+    await manage({action:"post",title:"Fixture update",body:"draft",published:false});
+    m=await manage(undefined);
+    check("活動報告の下書きは非公開",(await fan(undefined)).posts.length===0);
+    await manage({action:"post",id:m.posts[0].id,title:"Fixture update",body:"published",published:true});
+    check("活動報告の編集・公開",(await fan(undefined)).posts[0].body==="published");
+    await manage({action:"deletePost",id:m.posts[0].id});
+    check("活動報告の削除",(await fan(undefined)).posts.length===0);
+    await manage({action:"audio",title:"Fixture audio",url:"https://audio.example.test/song.mp3",approved:true},400);
+    await manage({action:"audio",title:"Fixture audio",url:"https://audio.example.test/song.mp3",approved:false});
+    check("未承認音源はURLも公開しない",!(await fan(undefined)).audio);
+    await manage({action:"audio",title:"Fixture audio",url:"javascript:alert(1)",approved:true,rightsConfirmed:true},400);
+    await manage({action:"audio",title:"Fixture audio",url:"https://audio.example.test/song.mp3",approved:true,rightsConfirmed:true});
+    check("承認済み音源の公開",(await fan(undefined)).audio.title==="Fixture audio");
+    await manage({action:"poll",question:"Which?",options:["A","B"],open:false});
+    check("アンケート下書き非公開",!(await fan(undefined)).poll);
+    await manage({action:"poll",question:"Which?",options:["A","B"],open:true});
+    const poll=(await fan(undefined)).poll;
+    const vote=await verify("vote","voter@example.test",{pollId:poll.id,choice:1});
+    await fan({...vote,code:vote.code==="000000"?"111111":"000000"},422);
+    await fan(vote);await fan(vote,422);
+    const duplicate=await verify("vote","voter@example.test",{pollId:poll.id,choice:0});await fan(duplicate,409);
+    check("メール認証・一人一票・投票集計",(await manage(undefined)).votes[0].count===1&&(await manage(undefined)).votes[0].choice===1);
+    await fan({action:"code",purpose:"favorite",email:"favorite@example.test",consent:false},400);
+    await fan(await verify("favorite","favorite@example.test"));
+    await fan(await verify("favorite","buyer@example.test"));
+    await fan(await verify("follow","follower@example.test"));
+    await runFanNotices(env);await runFanNotices(env);
+    const notices=mail.filter(m=>m.subject.includes("予約締切"));
+    check("48時間前通知・既予約者の除外・重複送信防止",notices.length===1&&notices[0].to==="favorite@example.test");
+    const stop=notices[0].text.match(/https:\/\/touchcd-crowdfunding\.com\/fan-unsubscribe\?[^\s]+/)[0];
+    const stopPath=stop.slice(origin.length);
+    check("配信停止リンクのGETは確認のみ",(await run(stopPath)).status===200&&db.sql.prepare("SELECT active FROM fan_subscriptions WHERE email='favorite@example.test'").get().active===1);
+    check("配信停止POST",(await run(stopPath,{})).status===200&&db.sql.prepare("SELECT active FROM fan_subscriptions WHERE email='favorite@example.test'").get().active===0);
+    db.sql.prepare("UPDATE projects SET deadline=? WHERE id='fixture'").run(new Date(Date.now()+7*3600000).toISOString());
+    await runFanNotices(env);
+    check("停止した通知は再送しない",mail.filter(m=>m.subject.includes("予約締切")).length===1);
+    db.sql.prepare("INSERT INTO projects(id,artist_slug,slug,title,price,deadline,visibility,reservation_open) VALUES('next','fixture','next','Next',3000,?,'draft',1)").run(future);
+    await runFanNotices(env);
+    check("下書き作品の新作通知なし",mail.filter(m=>m.subject.includes("新しい作品")).length===0);
+    db.sql.prepare("UPDATE projects SET visibility='listed' WHERE id='next'").run();
+    await runFanNotices(env);await runFanNotices(env);
+    check("フォロー後の新作通知・既存作品除外・重複防止",mail.filter(m=>m.subject.includes("新しい作品")).length===1&&mail.find(m=>m.subject.includes("新しい作品")).to==="follower@example.test");
+  } finally {db.sql.close();}
+}
+await fanFlow();
+for(const name of ["app.js","manage.js"]){
+  const code=await readFile(new URL("../public/"+name,import.meta.url),"utf8");
+  new Function(code);check("ブラウザ用JavaScript構文 "+name,true);
+}
+
 console.log("touchCD isolated lifecycle checks passed: "+tests.length);
 for(const label of tests)console.log("PASS "+label);

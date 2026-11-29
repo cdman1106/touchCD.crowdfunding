@@ -429,3 +429,25 @@ body:has(.fan-home) .header-cta{border-radius:24px;border-color:#be2448;padding:
 .fan-main-pages .fan-music{grid-template-columns:1fr;gap:10px}.fan-main-pages .fan-music small{display:block}.fan-music-demo{min-width:0}.fan-music-demo summary{cursor:pointer;padding:12px 0;color:#fff5f7;font-weight:700}.fan-music-demo .fan-device{margin:8px auto 0;max-width:340px}
 .fan-main-pages .fan-artist-detail{padding:clamp(15px,3vw,25px);border-radius:12px}.fan-main-pages .fan-artist-detail>p{color:#e4d6df;font-size:14px;line-height:1.8}
 @media(max-width:700px){.fan-main-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding-top:9px}.fan-main-nav a{min-height:44px;font-size:12px}.fan-main-heading{padding-top:12px}.fan-main-pages .fan-home-intro{padding-top:9px}.fan-main-pager a{font-size:13px}.fan-main-pages .fan-home-quick{font-size:13px}}
+
+/* Fan community: shared by every real campaign. */
+.fan-community{margin:24px auto;padding:18px;border:1px solid #805065;border-radius:12px;background:#211923;color:#fff4f6;max-width:900px;width:100%}
+.fan-community h2{font-size:clamp(20px,4vw,28px);margin:0 0 10px}
+.fan-community-actions{display:flex;flex-wrap:wrap;gap:8px}
+.fan-community .secondary,#booking-fan-message .secondary{justify-content:center;border:1px solid #bb8a9f;border-radius:7px;color:#fff4f6;background:#392737;min-height:44px}
+.fan-community .secondary:hover{background:#523249}
+.fan-community-content{display:grid;gap:12px;margin-top:12px}
+.fan-community-card{padding:13px;border:1px solid #765064;border-radius:8px;background:#2b202b;min-width:0}
+.fan-community-card h3{font-size:18px;margin-bottom:8px}
+.fan-community-card p,.fan-community-entry p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+.fan-community-entry{border-top:1px solid #765064;padding:10px 0}
+.fan-community audio{width:100%;max-width:100%;margin:12px 0 0}
+#booking-fan-message textarea,#booking-fan-message input:not([type=checkbox]){width:100%}
+#booking-fan-message h3{font-size:17px}
+.fan-admin-list{display:grid;gap:10px;margin:12px 0}
+.fan-admin-list>article{border:1px solid #c4c1c4;padding:10px;border-radius:6px;overflow-wrap:anywhere}
+.fan-admin-list p{white-space:pre-wrap}
+.fan-admin-list button{margin:4px 4px 0 0}
+#fan-admin form{margin:15px 0}
+#fan-admin h3{margin:16px 0 7px}
+@media(max-width:700px){.fan-community{padding:13px;margin:16px auto}.fan-community-actions{display:grid;grid-template-columns:1fr}.fan-community .secondary{width:100%}}

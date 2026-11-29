@@ -274,6 +274,7 @@ async function loadReservations(projectId) {
   $("settings-panel").hidden = false;
   $("payment-panel").hidden = false;
   $("entries-panel").hidden = false;
+  loadFanAdmin(projectId).catch(()=>{});
 }
 
 async function select(id) {
@@ -284,6 +285,7 @@ async function select(id) {
   $("payment-panel").hidden = true;
   $("payment-settings-feedback").textContent = "";
   $("entries-panel").hidden = true;
+  $("fan-admin")?.remove();
   renderList();
   renderEditor(projects.find((p) => p.id === id));
   if (id) await loadReservations(id);
@@ -449,3 +451,94 @@ load().catch((error) => {
   if (error.status === 401) login.hidden = false;
   else showError(error);
 });
+
+
+function fanAdminEl(tag,text,cls){
+  const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;
+}
+function fanAdminButton(label,fn){
+  const el=fanAdminEl("button",label,"small-button");el.type="button";el.addEventListener("click",fn);return el;
+}
+function fanAdminField(form,label,name,value="",type="text"){
+  const row=fanAdminEl("label",label),input=document.createElement(type==="textarea"?"textarea":"input");
+  if(type!=="textarea")input.type=type;input.name=name;
+  if(type==="checkbox")input.checked=Boolean(value);else input.value=value??"";
+  row.append(input);form.append(row);return input;
+}
+async function loadFanAdmin(projectId){
+  if(selected!==projectId)return;
+  $("fan-admin")?.remove();
+  const section=fanAdminEl("section",null,"admin-card");section.id="fan-admin";
+  section.append(fanAdminEl("h2","集客・ファンコミュニティ"));
+  const feedback=fanAdminEl("p");feedback.setAttribute("role","status");section.append(feedback);
+  $("entries-panel").before(section);
+  if(projects.find(p=>p.id===projectId)?.demo){section.hidden=true;return;}
+  const route="fans?id="+encodeURIComponent(projectId);
+  let result;
+  try{result=await api(route);}catch(e){feedback.textContent=e.message;return;}
+  if(selected!==projectId||!section.isConnected)return;
+  const action=async(body,button)=>{
+    button.disabled=true;feedback.textContent="";
+    try{await api(route,body);if(selected===projectId){await loadFanAdmin(projectId);const f=$("fan-admin")?.querySelector("[role=status]");if(f)f.textContent="保存しました。";}}
+    catch(e){feedback.textContent=e.message;button.disabled=false;}
+  };
+  const counts=fanAdminEl("p","お気に入り "+(result.subscriptions.find(x=>x.scope==="favorite")?.count||0)+"人 ／ アーティストフォロー "+(result.subscriptions.find(x=>x.scope==="follow")?.count||0)+"人");
+  section.append(counts,fanAdminEl("p","通知履歴："+(result.notices.map(n=>n.status+" "+n.count+"件").join(" / ")||"なし")));
+  section.append(fanAdminEl("h3","流入元別の集客実績"));
+  const table=document.createElement("table");const th=document.createElement("tr");
+  ["流入元","種別","計測セッション","有効予約件数","予約個数"].forEach(t=>th.append(fanAdminEl("th",t)));table.append(th);
+  const rows=new Map();
+  for(const v of [...result.visits,...result.reserved]){
+    const key=v.source+"|"+v.medium,prev=rows.get(key)||{source:v.source,medium:v.medium,visits:0,reservations:0,quantity:0};
+    rows.set(key,{...prev,...v});
+  }
+  for(const r of rows.values()){const tr=document.createElement("tr");[r.source,r.medium,r.visits,r.reservations,r.quantity].forEach(v=>tr.append(fanAdminEl("td",String(v))));table.append(tr);}
+  section.append(table,fanAdminEl("p","訪問数はブラウザセッションの概算です。予約は認証済み・現在有効なもの。導入前は unknown と表示されます。","field-note"));
+  section.append(fanAdminButton("集計を更新",()=>loadFanAdmin(projectId)));
+  section.append(fanAdminEl("h3","応援メッセージの承認"));
+  const messages=fanAdminEl("div",null,"fan-admin-list");
+  for(const m of result.messages){
+    const card=fanAdminEl("article");card.append(fanAdminEl("strong",m.nickname+" ／ "+({pending:"承認待ち",approved:"公開中",rejected:"非公開"}[m.status])),fanAdminEl("p",m.message));
+    for(const [status,label] of [["approved","承認して公開"],["rejected","非公開にする"],["pending","承認待ちへ戻す"]]){
+      if(m.status===status)continue;
+      const button=fanAdminButton(label,()=>action({action:"moderate",id:m.reservation_id,status},button));card.append(button);
+    }
+    messages.append(card);
+  }
+  if(!result.messages.length)messages.append(fanAdminEl("p","メッセージはまだありません。"));
+  section.append(messages,fanAdminEl("h3","活動報告・投稿"));
+  const postList=fanAdminEl("div",null,"fan-admin-list"),postForm=document.createElement("form");
+  let editId=null;
+  const postTitle=fanAdminField(postForm,"タイトル","title");postTitle.required=true;postTitle.maxLength=100;
+  const postBody=fanAdminField(postForm,"本文","body","","textarea");postBody.required=true;postBody.maxLength=4000;postBody.rows=5;
+  const published=fanAdminField(postForm,"内容を確認し公開する（未選択は下書き）","published",false,"checkbox");
+  const savePost=fanAdminEl("button","活動報告を保存","primary");savePost.type="submit";
+  postForm.append(savePost,fanAdminButton("新規投稿に切り替える",()=>{editId=null;postForm.reset();savePost.textContent="活動報告を保存";}));
+  postForm.addEventListener("submit",e=>{e.preventDefault();action({action:"post",id:editId,title:postTitle.value,body:postBody.value,published:published.checked},savePost);});
+  for(const p of result.posts){
+    const card=fanAdminEl("article");card.append(fanAdminEl("strong",p.title+" ／ "+(p.published?"公開中":"下書き")),fanAdminEl("p",p.body));
+    card.append(fanAdminButton("編集",()=>{editId=p.id;postTitle.value=p.title;postBody.value=p.body;published.checked=!!p.published;savePost.textContent="変更を保存";postTitle.focus();}));
+    const hide=fanAdminButton(p.published?"非公開にする":"公開する",()=>{if(!p.published&&!confirm("内容を確認して公開しますか？"))return;action({action:"post",id:p.id,title:p.title,body:p.body,published:!p.published},hide);});
+    const del=fanAdminButton("削除",()=>{if(confirm("この活動報告を削除しますか？"))action({action:"deletePost",id:p.id},del);});
+    card.append(hide,del);postList.append(card);
+  }
+  section.append(postForm,postList,fanAdminEl("h3","楽曲試聴プレーヤー"));
+  const audioForm=document.createElement("form"),c=result.content||{};
+  const audioTitle=fanAdminField(audioForm,"楽曲名","title",c.audio_title);audioTitle.maxLength=100;
+  const audioUrl=fanAdminField(audioForm,"直接音声ファイルURL（HTTPS・MP3等）","url",c.audio_url,"url");audioUrl.maxLength=1000;
+  const audioOn=fanAdminField(audioForm,"試聴を公開する","approved",!!c.audio_approved,"checkbox");
+  const rights=fanAdminField(audioForm,"アーティスト本人・権利者から一般公開の承認を得ています（保存ごとに確認）","rights",false,"checkbox");
+  const audioSave=fanAdminEl("button","試聴設定を保存","primary");audioSave.type="submit";
+  audioForm.append(fanAdminEl("p","購入者限定音源や未承認の音源を公開しないでください。承認されるまではファン側に表示されません。","field-note"),audioSave);
+  audioForm.addEventListener("submit",e=>{e.preventDefault();action({action:"audio",title:audioTitle.value,url:audioUrl.value,approved:audioOn.checked,rightsConfirmed:rights.checked},audioSave);});
+  section.append(audioForm,fanAdminEl("h3","ファン参加型アンケート"));
+  const pollForm=document.createElement("form");
+  const question=fanAdminField(pollForm,"質問","question",c.question);question.required=true;question.maxLength=160;
+  const options=fanAdminField(pollForm,"選択肢（2〜8件、1行に1件）","options",JSON.parse(c.options||"[]").join("\n"),"textarea");options.required=true;options.rows=5;
+  const pollOpen=fanAdminField(pollForm,"内容を確認しアンケートを公開する","open",!!c.poll_open,"checkbox");
+  const pollSave=fanAdminEl("button","アンケート設定を保存","primary");pollSave.type="submit";
+  pollForm.append(fanAdminEl("p","質問・選択肢を変更すると新規アンケートになり、現在の集計には旧投票を含めません。メール認証で1人1票。","field-note"),pollSave);
+  pollForm.addEventListener("submit",e=>{e.preventDefault();action({action:"poll",question:question.value,options:options.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),open:pollOpen.checked},pollSave);});
+  section.append(pollForm);
+  if(c.poll_id){const list=fanAdminEl("ul");JSON.parse(c.options||"[]").forEach((x,i)=>list.append(fanAdminEl("li",x+"："+(result.votes.find(v=>v.choice===i)?.count||0)+"票")));section.append(list);}
+}
