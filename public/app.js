@@ -25,6 +25,105 @@ function initializeBooking() {
   const demoCode = "246810";
   const verification = $("verification-form");
 
+  // Offer optional sharing only after a real, verified reservation.
+  function showReservationShare() {
+    $("reservation-share")?.remove();
+    const publicUrl = new URL(view.dataset.sharePath || location.pathname, location.origin);
+    if (publicUrl.origin !== location.origin) return;
+    publicUrl.search = "";
+    publicUrl.hash = "";
+    const trackedUrl = (source) => {
+      const url = new URL(publicUrl.href);
+      url.searchParams.set("utm_source", source);
+      url.searchParams.set("utm_medium", "referral");
+      url.searchParams.set("utm_campaign", view.dataset.project);
+      url.searchParams.set("utm_content", "reservation_complete");
+      return url.href;
+    };
+    const section = document.createElement("section");
+    section.id = "reservation-share";
+    section.className = "dialog-note";
+    section.setAttribute("aria-labelledby", "reservation-share-title");
+    const heading = document.createElement("h3");
+    heading.id = "reservation-share-title";
+    heading.textContent = "ご予約ありがとうございます。";
+    const note = document.createElement("p");
+    note.textContent = "この作品を、音楽が好きなご友人にも届けていただけませんか？ 予約だけでなく、ご紹介も作品の実現につながる大切な応援です。";
+    section.append(heading, note);
+
+    const appendAction = (action) => {
+      const row = document.createElement("p");
+      row.append(action);
+      section.append(row);
+    };
+    const shareLink = (label, href) => {
+      const link = document.createElement("a");
+      link.className = "secondary";
+      link.href = href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = label;
+      appendAction(link);
+    };
+    const shareText = data.campaign.title + "｜touchCD 無料予約受付中";
+    const line = new URL("https://social-plugins.line.me/lineit/share");
+    line.searchParams.set("url", trackedUrl("line"));
+    line.searchParams.set("text", shareText);
+    shareLink("LINEで友人に送る", line.href);
+    const facebook = new URL("https://www.facebook.com/sharer/sharer.php");
+    facebook.searchParams.set("u", trackedUrl("facebook"));
+    shareLink("Facebookでシェアする", facebook.href);
+
+    const copyUrl = trackedUrl("copy");
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "secondary";
+    copy.textContent = "紹介リンクをコピー";
+    appendAction(copy);
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    const manual = document.createElement("input");
+    manual.type = "text";
+    manual.readOnly = true;
+    manual.value = copyUrl;
+    manual.hidden = true;
+    manual.setAttribute("aria-label", "紹介リンク");
+    section.append(status, manual);
+    const copyFallback = () => {
+      manual.hidden = false;
+      manual.focus();
+      manual.select();
+      status.textContent = "表示されたURLをコピーしてご紹介ください。";
+    };
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(copyUrl);
+        status.textContent = "紹介リンクをコピーしました。";
+        manual.hidden = true;
+      } catch {
+        copyFallback();
+      }
+    });
+    if (typeof navigator.share === "function") {
+      const share = document.createElement("button");
+      share.type = "button";
+      share.className = "secondary";
+      share.textContent = "その他のアプリで共有";
+      share.addEventListener("click", async () => {
+        try {
+          await navigator.share({ title: data.campaign.title, text: shareText, url: trackedUrl("native_share") });
+        } catch (error) {
+          if (error.name !== "AbortError") copyFallback();
+        }
+      });
+      appendAction(share);
+    }
+    const privacy = document.createElement("p");
+    privacy.textContent = "共有は任意です。予約情報や個人情報は共有されません。";
+    section.append(privacy);
+    $("finish-reserve").before(section);
+  }
+
   function render() {
     const { campaign, reservationGoal, paidGoal, capacity, reserved, paid, accepting } = data;
     const booked = data.unlimited ? reserved + demoCount : Math.min(capacity, reserved + demoCount);
@@ -75,6 +174,7 @@ function initializeBooking() {
     $("resend-code").disabled = false;
     $("change-email").disabled = false;
     $("booking-success").hidden = true;
+    $("reservation-share")?.remove();
     $("cancel-after-booking").hidden = true;
     form.hidden = false;
     set("form-error", "");
@@ -207,6 +307,9 @@ function initializeBooking() {
       }
       verification.hidden = true;
       $("booking-success").hidden = false;
+      if (!data.campaign.demo) {
+        try { showReservationShare(); } catch { /* Sharing must not affect a successful reservation. */ }
+      }
       $("finish-reserve").focus();
     } catch (error) {
       if (current === round) set("verification-error", error.message || "もう一度お試しください。");
