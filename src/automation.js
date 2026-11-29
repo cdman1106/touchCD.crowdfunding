@@ -106,7 +106,19 @@ async function decideCampaign(env,campaign,state,deadline){
   for(const o of checks.results){
     const result=await reconcileForAutomation(env,o);
     if(result==="clear")await db.prepare("INSERT OR REPLACE INTO automation_checks(reservation_id,session_id,generation,checked_at) VALUES(?,?,?,?)").bind(o.reservation_id,o.session_id,o.generation,now).run();
-    else if(result!=="paid")return result==="waiting"?"Stripeの決済確定待ち":"Stripeとの照合が必要";
+    else if(result!=="paid"){
+      if(result==="waiting"){
+        const s=await stripeCall(env,"checkout/sessions/"+encodeURIComponent(o.session_id));
+        if(s.payment_status==="unpaid"&&typeof s.payment_intent==="string"){
+          const intent=await stripeCall(env,"payment_intents/"+encodeURIComponent(s.payment_intent));
+          if(intent.next_action?.type==="display_bank_transfer_instructions"||intent.payment_method_types?.includes("customer_balance")){
+            if(validEmail(asEmail(env.ADMIN_EMAIL||"")))await lifecycleMail(env,{id:o.reservation_id,email:env.ADMIN_EMAIL},"bank-deadline-review","銀行振込の入金確認が必要です",["作品："+o.title,"予約ID："+o.reservation_id,"支払期限を過ぎた銀行振込が未確定です。二重決済・一部入金の誤処理防止のため、製造判定を保留しています。Stripeで入金・過不足・取消／返金の要否を確認してください。","https://dashboard.stripe.com/payments/"+encodeURIComponent(intent.id),"touchCD"].join("\n"));
+            return "銀行振込の入金・期限超過確認待ち（製造判定保留）";
+          }
+        }
+      }
+      return result==="waiting"?"Stripeの決済確定待ち":"Stripeとの照合が必要";
+    }
   }
   const pending=await db.prepare("SELECT COUNT(*) AS n FROM stripe_orders o JOIN reservations r ON r.id=o.reservation_id LEFT JOIN automation_checks c ON c.reservation_id=o.reservation_id AND c.session_id=o.session_id AND c.generation=o.generation WHERE o.campaign_id=? AND r.paid=0 AND o.session_id IS NOT NULL AND c.reservation_id IS NULL").bind(campaign.id).first();
   if(pending.n)return "決済照合中";

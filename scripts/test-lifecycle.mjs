@@ -25,17 +25,23 @@ function localDB(){
   return {sql,prepare,async batch(statements){sql.exec("BEGIN");try{const result=statements.map(s=>s.batchRun());sql.exec("COMMIT");return result;}catch(e){sql.exec("ROLLBACK");throw e;}}};
 }
 function simulateStripe(){
-  const sessions=new Map(), refunds=new Map(), intents=new Map(), charges=new Map();
+  const sessions=new Map(), refunds=new Map(), intents=new Map(), charges=new Map(), customers=new Map();
   let serial=0, refundCalls=0;
   const fakeFetch=async(url,opts={})=>{
     const u=new URL(url);assert.equal(u.origin,"https://api.stripe.com","all external requests must be mocked");
     assert.equal(opts.headers.Authorization,"Bearer fixture-only-api-key");
     const path=u.pathname.slice(4),p=new URLSearchParams(opts.body);
     let out;
-    if(path==="checkout/sessions"&&opts.method==="POST"){
+    if(path==="customers"&&opts.method==="POST"){
+      const key=opts.headers["Idempotency-Key"];assert.ok(key.startsWith("touchcd-customer-"));assert.ok(p.get("email"));assert.ok(p.get("metadata[touchcd_reservation]"));
+      if(!customers.has(key))customers.set(key,{id:"cus_fixture_"+(++serial),email:p.get("email")});
+      out=customers.get(key);
+    }else if(path==="checkout/sessions"&&opts.method==="POST"){
+      assert.ok([...customers.values()].some(c=>c.id===p.get("customer")),"Checkout must use an explicit Stripe Customer for bank transfer");
+      assert.equal(p.has("customer_email"),false);assert.equal(p.get("excluded_payment_method_types[0]"),"konbini");
       const id="cs_fixture_"+(++serial);
       const amount=Number(p.get("line_items[0][price_data][unit_amount]"))*Number(p.get("line_items[0][quantity]"))+Number(p.get("line_items[1][price_data][unit_amount]")||0);
-      out={id,livemode:true,mode:"payment",currency:"jpy",amount_total:amount,status:"open",payment_status:"unpaid",client_reference_id:p.get("client_reference_id"),metadata:{reservation_id:p.get("metadata[reservation_id]"),generation:p.get("metadata[generation]")},payment_intent:null,url:"https://checkout.stripe.com/c/pay/"+id};
+      out={id,livemode:true,mode:"payment",currency:"jpy",amount_total:amount,status:"open",payment_status:"unpaid",client_reference_id:p.get("client_reference_id"),metadata:{reservation_id:p.get("metadata[reservation_id]"),generation:p.get("metadata[generation]")},payment_intent:null,customer:p.get("customer"),url:"https://checkout.stripe.com/c/pay/"+id};
       sessions.set(id,out);
     }else if(path.startsWith("checkout/sessions/"))out=sessions.get(path.split("/").at(-1));
     else if(path.startsWith("payment_intents/"))out=intents.get(path.split("/").at(-1));
@@ -48,6 +54,12 @@ function simulateStripe(){
     if(!out)throw Error("unexpected simulated Stripe request: "+path);
     return Response.json(out);
   };
+  function bankPending(session){
+    const s=sessions.get(session),id="pi_fixture_"+session;
+    Object.assign(s,{status:"complete",payment_status:"unpaid",payment_intent:id});
+    intents.set(id,{id,livemode:true,status:"requires_action",currency:"jpy",amount:s.amount_total,amount_received:0,next_action:{type:"display_bank_transfer_instructions",display_bank_transfer_instructions:{hosted_instructions_url:"https://payments.stripe.com/bank_transfers/fixture"}}});
+    return s;
+  }
   function pay(session){
     const s=sessions.get(session),id="pi_fixture_"+session,charge="ch_fixture_"+session;
     Object.assign(s,{status:"complete",payment_status:"paid",payment_intent:id});
@@ -55,7 +67,7 @@ function simulateStripe(){
     charges.set(charge,{id:charge,livemode:true,disputed:false,payment_intent:id,currency:"jpy",amount:s.amount_total,amount_refunded:0});
     return s;
   }
-  return {fakeFetch,sessions,pay,refunds,get refundCalls(){return refundCalls;}};
+  return {fakeFetch,sessions,pay,bankPending,refunds,get refundCalls(){return refundCalls;}};
 }
 async function flow(success){
   const db=localDB(),stripe=simulateStripe(),mail=[];
@@ -103,16 +115,21 @@ async function flow(success){
     for(const o of links){const res=await run("/payment/"+o.token,{});check(tag+" Checkoutへ安全なリダイレクト",res.status===303&&res.headers.get("Location").startsWith("https://checkout.stripe.com/"));}
     const updated=[id1,id2].map(id=>db.sql.prepare("SELECT * FROM stripe_orders WHERE reservation_id=?").get(id));
     check(tag+" 商品代と送料が正確",stripe.sessions.get(updated[0].session_id).amount_total===3000&&stripe.sessions.get(updated[1].session_id).amount_total===3500);
-    async function event(s,valid=true){
-      const raw=JSON.stringify({type:"checkout.session.completed",data:{object:s}}),ts=String(Math.floor(Date.now()/1000)),enc=new TextEncoder();
+    async function event(s,valid=true,type="checkout.session.completed"){
+      const raw=JSON.stringify({type,data:{object:s}}),ts=String(Math.floor(Date.now()/1000)),enc=new TextEncoder();
       const key=await crypto.subtle.importKey("raw",enc.encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
       const sig=Buffer.from(await crypto.subtle.sign("HMAC",key,enc.encode(ts+"."+raw))).toString("hex");
       return worker.fetch(new Request(origin+"/api/stripe/webhook",{method:"POST",headers:{"Stripe-Signature":"t="+ts+",v1="+(valid?sig:"0".repeat(64))},body:raw}),env);
     }
+    const pending=stripe.bankPending(updated[0].session_id);
+    check(tag+" 銀行振込未入金の通知で購入済みにしない",(await event(pending)).status===200&&db.sql.prepare("SELECT paid FROM reservations WHERE id=?").get(id1).paid===0);
+    const reopen=await run("/payment/"+updated[0].token,{});
+    check(tag+" 振込待ちの専用口座案内を再表示",reopen.status===200&&(await reopen.text()).includes("payments.stripe.com/bank_transfers/fixture"));
+    check(tag+" 予約別にStripe顧客を分離",stripe.sessions.get(updated[0].session_id).customer!==stripe.sessions.get(updated[1].session_id).customer);
     const paid1=stripe.pay(updated[0].session_id);
     const invalid=await event(paid1,false);check(tag+" 偽署名の拒否",invalid.status===400&&db.sql.prepare("SELECT paid FROM reservations WHERE id=?").get(id1).paid===0);
     const wrongAmount=await event({...paid1,amount_total:2999});check(tag+" 金額不一致拒否",wrongAmount.status===409);
-    const completed=await event(paid1);check(tag+" 入金反映",completed.status===200&&db.sql.prepare("SELECT paid FROM reservations WHERE id=?").get(id1).paid===1);
+    const completed=await event(paid1,true,"checkout.session.async_payment_succeeded");check(tag+" 入金反映",completed.status===200&&db.sql.prepare("SELECT paid FROM reservations WHERE id=?").get(id1).paid===1);
     const receiptCount=mail.filter(m=>m.subject.includes("お支払い完了")).length;
     check(tag+" 受取番号1の完了メール",receiptCount===1&&mail.some(m=>m.text.includes("受取コード：1")));
     await event(paid1);

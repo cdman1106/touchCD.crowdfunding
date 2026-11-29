@@ -66,7 +66,7 @@ function paymentGuide(campaign, { name, quantity, price, fulfillment, shipping_f
     `お支払い期限：${paymentDate.format(new Date(deadline))}（日本時間）`,
     `お受け取り：${shipping ? `自宅配送（${campaign.shippingNote || "成立後に発送案内"}）` : campaign.pickup}`,
     "",
-    "お支払い方法：Stripe決済（クレジットカード・対応デビットカード・PayPay・Apple Pay・Google Pay。表示される方法は利用条件によります。銀行振込は決済画面で利用可能な場合に選択できます。振込の場合は期限内の入金確認が必要です。）",
+    "お支払い方法：Stripe決済（クレジットカード・対応デビットカード・PayPay・Apple Pay・Google Pay・銀行振込（決済画面に表示される場合）。表示される方法は利用条件によります。銀行振込は案内された専用口座へ正確な金額を期限に余裕を持ってお振り込みください。振込手続きではなく入金確認をもってお支払い完了となります。期限後の着金・過不足は個別に確認します。）",
     "お支払い後のお客様都合によるキャンセル・返品はお受けできません。",
     `返品・不良品対応（特定商取引法に基づく表記）：${disclosureUrl}`,
     `決済リンク：${link}`,
@@ -74,7 +74,7 @@ function paymentGuide(campaign, { name, quantity, price, fulfillment, shipping_f
     "お支払いの際は、無料予約に使ったメールアドレスをご入力ください。",
     ...(shipping && isIzumiCampaign(campaign) ? ["無料予約時に登録した住所へ配送します。住所に変更がある場合や未登録の場合は、決済前にお問い合わせください。"] : []),
     "入金を確認できましたら、お支払い完了メールをお送りします。",
-    "必要な入金数に達せず製造が決まらなかった場合は、返金をご案内します。",
+    "必要な入金数に達せず製造が決まらなかった場合は、送料を含む全額返金をご案内します。銀行振込の返金時はStripeから返金先口座の入力依頼が届く場合があります。",
     "touchCD",
   ].join("\n");
   return { subject, text, demo };

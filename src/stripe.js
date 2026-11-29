@@ -46,6 +46,28 @@ function paymentPage(request,title,message,button="",status=200){
   return new Response(request.method==="HEAD"?null:html,{status,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex,nofollow","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; style-src 'self'; form-action 'self' https://checkout.stripe.com; frame-ancestors 'none'; base-uri 'none'"}});
 }
 function checkoutRedirect(url){const u=new URL(url);if(u.protocol!=="https:"||u.hostname!=="checkout.stripe.com")throw Error("Unexpected checkout URL");return new Response(null,{status:303,headers:{Location:u.href,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});}
+// Isolate the virtual bank account by reservation and checkout generation.
+async function checkoutCustomer(env,o){
+  const customer=await stripeCall(env,"customers",{email:o.email,"metadata[touchcd_reservation]":o.reservation_id,"metadata[touchcd_generation]":String(o.generation)},"touchcd-customer-"+o.reservation_id+"-"+o.generation);
+  if(!/^cus_[A-Za-z0-9_]+$/.test(customer?.id||""))throw Error("Stripe customer creation failed");
+  return customer.id;
+}
+function bankInstructionUrl(intent){
+  if(intent?.next_action?.type!=="display_bank_transfer_instructions")return "";
+  const value=intent.next_action.display_bank_transfer_instructions?.hosted_instructions_url;
+  try{const u=new URL(value);return u.protocol==="https:"&&u.hostname==="payments.stripe.com"&&!u.username&&!u.password?u.href:"";}catch{return "";}
+}
+async function pendingCheckoutPage(request,env,o,s){
+  if(s.payment_status==="paid")return paymentPage(request,"お支払い確認中","支払い完了メールをご確認ください。");
+  if(typeof s.payment_intent==="string"){
+    const intent=await stripeCall(env,"payment_intents/"+encodeURIComponent(s.payment_intent));
+    if(intent.livemode&&intent.currency==="jpy"&&intent.amount===o.unit_price*o.quantity+o.shipping_fee){
+      const url=bankInstructionUrl(intent);
+      if(url&&intent.status==="requires_action")return paymentPage(request,"銀行振込の入金待ち","Stripeの振込先と残額をご確認のうえ、期限までに着金するようお手続きください。既に振込済みの場合は再度振り込まず、支払い完了メールをお待ちください。",'<p><a href="'+escaped(url)+'" rel="noreferrer noopener">Stripeの振込先・残額を確認する</a></p>');
+    }
+  }
+  return paymentPage(request,"お支払い確認中","決済結果を確認しています。二重にお支払いせず、支払い完了メールをお待ちください。");
+}
 async function startStripeCheckout(request,env,token){
   const db=env.DB;
   if(!stripeReady(env)||!db)return paymentPage(request,"お支払い準備中","現在、決済を受け付けていません。","",503);
@@ -61,7 +83,7 @@ async function startStripeCheckout(request,env,token){
     const schedule=(o.fulfillment==="shipping"?project?.shipping_note:project?.pickup)||"作品ページおよび案内メールをご確認ください。";
     const deadline=new Date(o.deadline*1000).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"});
     const link=project?(o.campaign_id===izumiCampaignId?"/works/izumi-wada":"/artists/"+encodeURIComponent(project.artist_slug)+"/"+encodeURIComponent(project.slug)):"/";
-    const rows=[["作品",o.title],["数量",o.quantity+"個"],["税込単価",amount(o.unit_price)],["送料（注文単位）",amount(o.shipping_fee)],["お支払い総額",amount(o.unit_price*o.quantity+o.shipping_fee)],["支払方法・期限","クレジットカード・対応デビットカード・PayPay・Apple Pay・Google Pay（銀行振込は決済画面で利用可能な場合のみ。期限内の入金確認が必要）／"+deadline+"（日本時間）"],["受取方法・時期",delivery+"／"+schedule],["配送・受取の注意",o.fulfillment==="shipping"?postalDeliveryNote+" 発送から10日経っても届かない場合はお問い合わせください。住所誤り等による返送の再発送は実費負担。":"支払い完了メールを提示。お客様都合で会場受取当日に受け取れない場合、国内配送への変更手数料1,000円＋送料500円（合計1,500円・税込／注文）が別途必要。主催者・当方の事情による変更には変更手数料なし。"],["キャンセル・返品","決済後のお客様都合のキャンセル・返品・交換は不可。不備・誤配送は受取後7日以内を目安にtouchCDへご連絡ください。法令上の権利は制限しません。"],["製造不成立・中止","商品代金・送料を全額返金します。"],["利用条件","NFC対応端末と通信環境が必要です。音源・利用期間等は作品ページでご確認ください。"]];
+    const rows=[["作品",o.title],["数量",o.quantity+"個"],["税込単価",amount(o.unit_price)],["送料（注文単位）",amount(o.shipping_fee)],["お支払い総額",amount(o.unit_price*o.quantity+o.shipping_fee)],["支払方法・期限","クレジットカード・対応デビットカード・PayPay・Apple Pay・Google Pay・銀行振込（決済画面に表示される場合）。振込は期限内の入金確認が必要です。／"+deadline+"（日本時間）"],["受取方法・時期",delivery+"／"+schedule],["配送・受取の注意",o.fulfillment==="shipping"?postalDeliveryNote+" 発送から10日経っても届かない場合はお問い合わせください。住所誤り等による返送の再発送は実費負担。":"支払い完了メールを提示。お客様都合で会場受取当日に受け取れない場合、国内配送への変更手数料1,000円＋送料500円（合計1,500円・税込／注文）が別途必要。主催者・当方の事情による変更には変更手数料なし。"],["キャンセル・返品","決済後のお客様都合のキャンセル・返品・交換は不可。不備・誤配送は受取後7日以内を目安にtouchCDへご連絡ください。法令上の権利は制限しません。"],["製造不成立・中止","商品代金・送料を全額返金します。"],["利用条件","NFC対応端末と通信環境が必要です。音源・利用期間等は作品ページでご確認ください。"]];
     const summary='<dl class="commerce-details">'+rows.map(([k,v])=>'<div><dt>'+escaped(k)+'</dt><dd>'+escaped(v)+'</dd></div>').join("")+'</dl>';
     return paymentPage(request,"touchCD お支払い内容の確認","内容をご確認のうえStripe決済画面へ進んでください。変更が必要な場合は決済せずtouchCDへお問い合わせください。",summary+'<p><a href="'+escaped(link)+'">作品・注意事項を見る</a> ／ <a href="/tokushoho">取引条件・お問い合わせ</a></p><form method="post"><button type="submit" class="primary">お支払い方法を選ぶ</button></form>');
   }
@@ -69,9 +91,10 @@ async function startStripeCheckout(request,env,token){
   if(o.quantity!==o.current_quantity||o.shipping_fee!==o.current_shipping_fee)return paymentPage(request,"予約内容の確認が必要です","touchCDへお問い合わせください。","",409);
   if(o.session_id){
     const s=await stripeCall(env,"checkout/sessions/"+encodeURIComponent(o.session_id));
-    if(s.status==="complete"||s.payment_status==="paid")return paymentPage(request,"お支払い確認中","支払い完了メールをお待ちください。");
+    if(s.status==="complete"||s.payment_status==="paid")return pendingCheckoutPage(request,env,o,s);
     if(s.status==="open"&&s.url)return checkoutRedirect(s.url);
     if(s.status!=="expired")return paymentPage(request,"決済の確認が必要です","touchCDへお問い合わせください。","",409);
+    if(s.payment_intent){const intent=await stripeCall(env,"payment_intents/"+encodeURIComponent(s.payment_intent));if(!["canceled","requires_payment_method"].includes(intent.status)||intent.amount_received>0)return pendingCheckoutPage(request,env,o,s);}
     await db.prepare("UPDATE stripe_orders SET session_id=NULL,session_expires=0 WHERE reservation_id=? AND session_id=? AND generation=?").bind(o.reservation_id,o.session_id,o.generation).run();
     o=await stripeOrder(db,token);
   }
@@ -83,7 +106,8 @@ async function startStripeCheckout(request,env,token){
   }
   if(o.paid||o.session_id)return paymentPage(request,"決済状況を確認しています","メールのリンクをもう一度開いてください。","",409);
   if(o.session_expires-now<1800)return paymentPage(request,"決済の再開が必要です","安全のためtouchCDへお問い合わせください。","",409);
-  const params={mode:"payment","excluded_payment_method_types[0]":"konbini",customer_email:o.email,client_reference_id:o.reservation_id,"metadata[reservation_id]":o.reservation_id,"metadata[generation]":String(o.generation),"line_items[0][price_data][currency]":"jpy","line_items[0][price_data][unit_amount]":String(o.unit_price),"line_items[0][price_data][product_data][name]":o.title+" touchCD","line_items[0][quantity]":String(o.quantity),success_url:stripeOrigin+"/payment/"+token,cancel_url:stripeOrigin+"/payment/"+token,expires_at:String(o.session_expires),"adaptive_pricing[enabled]":"false"};
+  const customer=await checkoutCustomer(env,o);
+  const params={mode:"payment","excluded_payment_method_types[0]":"konbini",customer,locale:"ja",client_reference_id:o.reservation_id,"metadata[reservation_id]":o.reservation_id,"metadata[generation]":String(o.generation),"line_items[0][price_data][currency]":"jpy","line_items[0][price_data][unit_amount]":String(o.unit_price),"line_items[0][price_data][product_data][name]":o.title+" touchCD","line_items[0][quantity]":String(o.quantity),success_url:stripeOrigin+"/payment/"+token,cancel_url:stripeOrigin+"/payment/"+token,expires_at:String(o.session_expires),"adaptive_pricing[enabled]":"false"};
   if(o.shipping_fee)Object.assign(params,{"line_items[1][price_data][currency]":"jpy","line_items[1][price_data][unit_amount]":String(o.shipping_fee),"line_items[1][price_data][product_data][name]":"配送料","line_items[1][quantity]":"1"});
   const session=await stripeCall(env,"checkout/sessions",params,"touchcd-checkout-"+o.reservation_id+"-"+o.generation);
   const saved=await db.prepare("UPDATE stripe_orders SET session_id=? WHERE reservation_id=? AND generation=? AND (session_id IS NULL OR session_id=?)").bind(session.id,o.reservation_id,o.generation,session.id).run();
