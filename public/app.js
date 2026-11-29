@@ -304,7 +304,7 @@ function initializeBooking() {
         set("success-text", "メール認証が完了し、無料予約を受け付けました。条件を満たしたら同じアドレスへお支払いをご案内します。" + (result.confirmationSent ? "予約完了メールを送信しました。" : "予約は成立していますが、完了メールを送信できませんでした。"));
         set("booking-reference", `予約番号 ${result.id.slice(0, 8).toUpperCase()} ／ ${reservation.fulfillment === "shipping" ? "自宅配送" : "会場受取"}（番号を覚える必要はありません）`);
         $("cancel-after-booking").hidden = false;
-        try { addFanMessageAfterBooking(view,result); } catch {}
+        try { addFanMessageAfterBooking(view,result,data.campaign.artist); } catch {}
         loadCampaign().catch(() => {});
       }
       verification.hidden = true;
@@ -312,7 +312,10 @@ function initializeBooking() {
       if (!data.campaign.demo) {
         try { showReservationShare(); } catch { /* Sharing must not affect a successful reservation. */ }
       }
-      $("finish-reserve").focus();
+      const completion = $("success-text");
+      completion.tabIndex = -1;
+      completion.focus();
+      dialog.scrollTop = 0;
     } catch (error) {
       if (current === round) set("verification-error", error.message || "もう一度お試しください。");
     } finally {
@@ -548,21 +551,30 @@ function initializeFanPanel(view,campaignData){
   }
   api().then(render).catch(()=>{live.textContent="お知らせの読み込みに失敗しました。予約機能は引き続き利用できます。";});
 }
-function addFanMessageAfterBooking(view,result){
+function addFanMessageAfterBooking(view,result,artist){
   if(!result.fanToken)return;
   const form=document.createElement("form");form.id="booking-fan-message";form.className="dialog-note";
   const q=new URLSearchParams({artist:view.dataset.artist,project:view.dataset.project});
-  const nickname=fanInput("公開用ニックネーム（任意）","text",40),message=fanInput("応援メッセージ（任意）","textarea",400),consent=fanInput("管理者承認後、公開されることに同意します。","checkbox");
+  const nickname=fanInput("公開用のお名前・ニックネーム（任意）","text",40),message=fanInput("応援メッセージ","textarea",400),consent=fanInput("確認・承認後、ニックネームとメッセージが作品ページに公開されることに同意します。","checkbox");
+  nickname.input.placeholder="空欄の場合は匿名になります";
+  message.input.placeholder="音楽との思い出や、作品への期待、応援の気持ちなど";
+  message.input.rows=4;
   message.input.required=true;consent.input.required=true;
   const feedback=fanElement("p");feedback.setAttribute("role","status");
   const submit=fanElement("button","応援メッセージを送る","secondary");submit.type="submit";
-  form.append(fanElement("h3","作品への応援をひとこと"),fanElement("p","公開用のメッセージです。個人情報は書かないでください。"),nickname.row,message.row,consent.row,submit,feedback);
+  form.append(
+    fanElement("h3","あなたの応援の言葉を届けてください"),
+    fanElement("p","この作品を応援してくださり、本当にありがとうございます。"),
+    fanElement("p",`${artist || "アーティスト"}への想いや、作品を楽しみにしている気持ちを、ぜひひとことお聞かせください。あなたの言葉が、作品の実現を目指すアーティストの励みになり、これから予約を考えている方の後押しにもなります。`),
+    fanElement("p","短いひとことでも大歓迎です。投稿は任意で、書かなくても予約は完了しています。"),
+    nickname.row,message.row,fanElement("p","400文字まで。メールアドレス・住所などの個人情報は書かないでください。"),consent.row,submit,feedback
+  );
   form.addEventListener("submit",async e=>{
     e.preventDefault();submit.disabled=true;
     try{
       const response=await fetch("/api/fans?"+q,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"message",reservationId:result.id,token:result.fanToken,nickname:nickname.input.value,message:message.input.value,consent:consent.input.checked})});
       const out=await response.json();if(!response.ok)throw Error(out.error||"送信できませんでした。");
-      form.replaceChildren(fanElement("p","応援メッセージを受け付けました。承認後に公開されます。"));
+      form.replaceChildren(fanElement("h3","温かい応援をありがとうございます"),fanElement("p","応援メッセージを受け付けました。管理者が内容を確認した後、作品ページに掲載されます。"));
     }catch(error){feedback.textContent=error.message;submit.disabled=false;}
   });
   $("finish-reserve").before(form);
