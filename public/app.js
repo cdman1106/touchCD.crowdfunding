@@ -25,102 +25,15 @@ function initializeBooking() {
   const demoCode = "246810";
   const verification = $("verification-form");
 
-  // Offer optional sharing only after a real, verified reservation.
+  // Sharing does not require a second registration or another verification code.
   function showReservationShare() {
     $("reservation-share")?.remove();
-    const publicUrl = new URL(view.dataset.sharePath || location.pathname, location.origin);
-    if (publicUrl.origin !== location.origin) return;
-    publicUrl.search = "";
-    publicUrl.hash = "";
-    const trackedUrl = (source) => {
-      const url = new URL(publicUrl.href);
-      url.searchParams.set("utm_source", source);
-      url.searchParams.set("utm_medium", "referral");
-      url.searchParams.set("utm_campaign", view.dataset.project);
-      url.searchParams.set("utm_content", "reservation_complete");
-      return url.href;
-    };
-    const section = document.createElement("section");
-    section.id = "reservation-share";
-    section.className = "dialog-note";
-    section.setAttribute("aria-labelledby", "reservation-share-title");
-    const heading = document.createElement("h3");
-    heading.id = "reservation-share-title";
-    heading.textContent = "ご予約ありがとうございます。";
-    const note = document.createElement("p");
-    note.textContent = "この作品を、音楽が好きなご友人にも届けていただけませんか？ 予約だけでなく、ご紹介も作品の実現につながる大切な応援です。";
-    section.append(heading, note, growthLink(view));
-
-    const appendAction = (action) => {
-      const row = document.createElement("p");
-      row.append(action);
-      section.append(row);
-    };
-    const shareLink = (label, href) => {
-      const link = document.createElement("a");
-      link.className = "secondary";
-      link.href = href;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.textContent = label;
-      appendAction(link);
-    };
-    const shareText = data.campaign.title + "｜touchCD 無料予約受付中";
-    const line = new URL("https://social-plugins.line.me/lineit/share");
-    line.searchParams.set("url", trackedUrl("line"));
-    line.searchParams.set("text", shareText);
-    shareLink("LINEで友人に送る", line.href);
-    const facebook = new URL("https://www.facebook.com/sharer/sharer.php");
-    facebook.searchParams.set("u", trackedUrl("facebook"));
-    shareLink("Facebookでシェアする", facebook.href);
-
-    const copyUrl = trackedUrl("copy");
-    const copy = document.createElement("button");
-    copy.type = "button";
-    copy.className = "secondary";
-    copy.textContent = "紹介リンクをコピー";
-    appendAction(copy);
-    const status = document.createElement("p");
-    status.setAttribute("role", "status");
-    const manual = document.createElement("input");
-    manual.type = "text";
-    manual.readOnly = true;
-    manual.value = copyUrl;
-    manual.hidden = true;
-    manual.setAttribute("aria-label", "紹介リンク");
-    section.append(status, manual);
-    const copyFallback = () => {
-      manual.hidden = false;
-      manual.focus();
-      manual.select();
-      status.textContent = "表示されたURLをコピーしてご紹介ください。";
-    };
-    copy.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(copyUrl);
-        status.textContent = "紹介リンクをコピーしました。";
-        manual.hidden = true;
-      } catch {
-        copyFallback();
-      }
-    });
-    if (typeof navigator.share === "function") {
-      const share = document.createElement("button");
-      share.type = "button";
-      share.className = "secondary";
-      share.textContent = "その他のアプリで共有";
-      share.addEventListener("click", async () => {
-        try {
-          await navigator.share({ title: data.campaign.title, text: shareText, url: trackedUrl("native_share") });
-        } catch (error) {
-          if (error.name !== "AbortError") copyFallback();
-        }
-      });
-      appendAction(share);
-    }
-    const privacy = document.createElement("p");
-    privacy.textContent = "共有は任意です。予約情報や個人情報は共有されません。";
-    section.append(privacy);
+    const section = fanElement("section",null,"dialog-note");
+    section.id="reservation-share";
+    section.append(fanElement("h3","ご予約ありがとうございます。"),
+      fanElement("p","音楽が好きなご友人にも、この曲を届けてみませんか？ 登録や購入をお願いする必要はありません。"),
+      growthQuickShare(view),growthLink(view),
+      fanElement("p","紹介は任意です。予約情報や個人情報は共有されません。"));
     $("finish-reserve").before(section);
   }
 
@@ -528,7 +441,7 @@ function initializeFanPanel(view,campaignData){
     dialog.showModal();
   }
   if(campaignData.accepting)actions.append(fanButton("気になる・締切通知",()=>showForm("favorite")));
-  actions.append(growthLink(view));
+  actions.append(growthQuickShare(view),growthLink(view));
   actions.append(fanButton(campaignData.campaign.artist+"をフォロー",()=>showForm("follow")),fanButton("予約者の応援メッセージ",()=>showForm("message")));
   function render(result){
     content.replaceChildren();
@@ -582,8 +495,51 @@ function addFanMessageAfterBooking(view,result,artist){
 }
 
 
+function growthMusicUrl(view){
+  return new URL("/fan/music/"+encodeURIComponent(view.dataset.artist)+"/"+encodeURIComponent(view.dataset.project),location.origin);
+}
+function growthQuickShare(view){
+  const group=fanElement("div",null,"fan-community-actions"),status=fanElement("p");
+  status.setAttribute("role","status");
+  const fallback=fanElement("input");fallback.type="text";fallback.readOnly=true;fallback.hidden=true;fallback.setAttribute("aria-label","音楽紹介リンク");
+  let personal="",profileVersion=0;
+  const generic=growthMusicUrl(view);
+  const urlFor=channel=>{
+    if(personal)return personal;
+    const url=new URL(generic);
+    url.searchParams.set("utm_source","fan_share");
+    url.searchParams.set("utm_medium","referral");
+    url.searchParams.set("utm_content",channel);
+    return url.href;
+  };
+  const msg="あなたに聴いてほしい音楽があります。無料で聴ける紹介ページです。";
+  async function copy(channel){
+    const url=urlFor(channel);
+    try{await navigator.clipboard.writeText(url);status.textContent="音楽紹介リンクをコピーしました。";fallback.hidden=true;}
+    catch{fallback.value=url;fallback.hidden=false;fallback.focus();fallback.select();status.textContent="表示されたリンクをコピーしてください。";}
+  }
+  const line=fanElement("a","LINEで曲を紹介","secondary"),fb=fanElement("a","Facebookで共有","secondary");
+  function refresh(){
+    line.href="https://social-plugins.line.me/lineit/share?url="+encodeURIComponent(urlFor("line"))+"&text="+encodeURIComponent(msg);
+    fb.href="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(urlFor("facebook"));
+  }
+  refresh();
+  group.append(line,fb);
+  if(typeof navigator.share==="function")group.append(fanButton("ほかのアプリで共有",async()=>{
+    try{await navigator.share({title:"好きな音楽を紹介します",text:msg,url:urlFor("share")});}
+    catch(e){if(e.name!=="AbortError")await copy("share");}
+  }));
+  group.append(fanButton("紹介リンクをコピー",()=>copy("copy")),status,fallback);
+  const q=new URLSearchParams({artist:view.dataset.artist,project:view.dataset.project});
+  function setPersonal(p){
+    try{const u=new URL(p?.shareUrl);if(u.origin===location.origin&&u.pathname.startsWith("/f/")&&/^[a-f0-9]{32}$/.test(u.pathname.slice(3))){personal=u.href;refresh();}}catch{}
+  }
+  fetch("/api/growth?"+q,{cache:"no-store"}).then(r=>r.ok?r.json():null).then(p=>{if(!profileVersion)setPersonal(p);}).catch(()=>{});
+  group.addEventListener("touchcd-growth-profile",e=>{profileVersion++;personal="";setPersonal(e.detail);refresh();});
+  return group;
+}
 function growthLink(view){
-  const a=fanElement("a","無料ファン登録・音楽を紹介する","secondary");
+  const a=fanElement("a","無料ファン登録・紹介成果を見る","secondary");
   a.href="/fan/music/"+encodeURIComponent(view.dataset.artist)+"/"+encodeURIComponent(view.dataset.project);
   const attribution=fanAttribution(view);
   if(attribution?.source?.startsWith("fan-"))a.href+="?ref="+encodeURIComponent(attribution.source.slice(4));
@@ -593,6 +549,10 @@ function initializeGrowthPage(view){
   const root=$("growth-account"),q=new URLSearchParams({artist:view.dataset.artist,project:view.dataset.project}),endpoint="/api/growth?"+q;
   const tagged=new URL(location.href).searchParams.get("ref");
   const ref=/^[a-f0-9]{32}$/.test(view.dataset.ref||tagged||"")?(view.dataset.ref||tagged):"";
+  const quick=growthQuickShare(view);
+  const intro=fanElement("section",null,"fan-community");
+  intro.append(fanElement("h2","この音楽を友人に届ける"),fanElement("p","登録不要・1タップで紹介できます。専用リンクや紹介成果は無料ファン登録で利用できます。"),quick);
+  view.querySelector("#fan-account").before(intro);
   if(ref){
     const key="touchcd-attribution:"+view.dataset.artist+":"+view.dataset.project;
     let visit;try{visit=JSON.parse(sessionStorage.getItem(key)||"null");}catch{}
@@ -600,6 +560,10 @@ function initializeGrowthPage(view){
     try{sessionStorage.setItem(key,JSON.stringify(visit));}catch{}
     fetch("/api/fans?"+q,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"visit",...visit})}).catch(()=>{});
     view.querySelectorAll('a[href*="作品"],a[href*="/works/"],a[href*="/artists/"]').forEach(a=>{const u=new URL(a.href);if(u.origin===location.origin){u.searchParams.set("utm_source",visit.source);u.searchParams.set("utm_medium","referral");a.href=u.href;}});
+  }
+  if(!ref){
+    const visit=fanAttribution(view);
+    fetch("/api/fans?"+q,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"visit",...visit})}).catch(()=>{});
   }
   async function call(body){
     const r=await fetch(endpoint,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{cache:"no-store"});
@@ -609,7 +573,7 @@ function initializeGrowthPage(view){
   function form(mode="join"){
     root.replaceChildren(fanElement("p","登録・ログインはメール認証のみ。商品を予約する必要はありません。"));
     const select=fanElement("div",null,"fan-community-actions");
-    select.append(fanButton("無料ファン登録",()=>form("join")),fanButton("登録済み・ログイン",()=>form("login")));root.append(select);
+    select.append(fanButton(mode==="join"?"登録済みの方はこちら":"初めての方はこちら",()=>form(mode==="join"?"login":"join")));root.append(select);
     const f=document.createElement("form"),mail=fanInput("メールアドレス","email",254),consent=fanInput(mode==="join"?"無料ファン登録・紹介計測・本人確認のためのメールアドレス利用に同意します。購入義務はありません。":"本人確認のためのメールアドレス利用に同意します。","checkbox"),weekly=fanInput("週間活動報告・応援活動のメールを受け取る（任意）","checkbox"),code=fanInput("6桁の認証コード","text",6),status=fanElement("p");
     mail.input.required=true;mail.input.autocomplete="email";consent.input.required=true;code.input.pattern="[0-9]{6}";code.input.inputMode="numeric";code.input.autocomplete="one-time-code";code.input.disabled=true;code.row.hidden=true;status.setAttribute("role","status");
     const submit=fanElement("button","認証コードを受け取る","primary");submit.type="submit";
@@ -624,6 +588,7 @@ function initializeGrowthPage(view){
     });
   }
   function render(p){
+    quick.dispatchEvent(new CustomEvent("touchcd-growth-profile",{detail:p}));
     root.replaceChildren(fanElement("h3","あなたの紹介成果"),fanElement("p","無料ファン登録済み・購入予約とは別です。"));
     const stats=fanElement("div",null,"fan-community-content");
     for(const [label,n] of [["紹介ページ訪問（計測セッション）",p.stats.visits],["新しい無料ファン",p.stats.fans],["紹介経由の予約件数",p.stats.reservations],["現在有効な予約個数",p.stats.units]]){const card=fanElement("article",null,"fan-community-card");card.append(fanElement("h3",String(n)),fanElement("p",label));stats.append(card);}
@@ -640,7 +605,7 @@ function initializeGrowthPage(view){
     root.append(card,url,actions,fanElement("p","Instagram等には保存した画像と公開紹介URLを共有できます。マイページ自体やメールアドレスは公開されません。"));
     const weekly=fanInput("週間活動報告・応援活動の通知をメールで受け取る","checkbox"),publicStats=fanInput("公開紹介ページ・カードに紹介した無料ファン人数を表示する（任意）","checkbox");
     weekly.input.checked=p.weekly;publicStats.input.checked=p.publicStats;
-    root.append(weekly.row,publicStats.row,fanButton("通知・公開設定を保存",async()=>{try{const next=await call({action:"settings",weekly:weekly.input.checked,publicStats:publicStats.input.checked});render(next);}catch(e){status.textContent=e.message;}}),fanButton("ログアウト",async()=>{try{await call({action:"logout"});form("login");}catch(e){status.textContent=e.message;}}),status);
+    root.append(weekly.row,publicStats.row,fanButton("通知・公開設定を保存",async()=>{try{const next=await call({action:"settings",weekly:weekly.input.checked,publicStats:publicStats.input.checked});render(next);}catch(e){status.textContent=e.message;}}),fanButton("ログアウト",async()=>{try{await call({action:"logout"});quick.dispatchEvent(new CustomEvent("touchcd-growth-profile",{detail:null}));form("login");}catch(e){status.textContent=e.message;}}),status);
   }
   call().then(render).catch(()=>form());
 }
