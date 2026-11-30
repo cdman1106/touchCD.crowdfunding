@@ -42,6 +42,8 @@ function initializeBooking() {
     const booked = data.unlimited ? reserved + demoCount : Math.min(capacity, reserved + demoCount);
     const canReserve = accepting && (data.unlimited || booked < capacity);
     set("reservation-count", booked);
+    if($("izumi-top-reserved"))set("izumi-top-reserved",booked);
+    if($("izumi-top-goal"))set("izumi-top-goal",reservationGoal);
     set("reservation-note", data.outcome==="failed"?"募集を終了しました。":data.outcome==="succeeded"?"製造が決定しました。":booked >= reservationGoal ? "支払い案内の条件を達成しました。" : `あと${reservationGoal - booked}個で支払い案内へ。`);
     $("reservation-progress").max = reservationGoal;
     set("reservation-target", reservationGoal);
@@ -551,17 +553,18 @@ function growthLink(view){
 function initializeGrowthPage(view){
   const root=$("growth-account"),q=new URLSearchParams({artist:view.dataset.artist,project:view.dataset.project}),endpoint="/api/growth?"+q;
   const ref=/^[a-f0-9]{32}$/.test(view.dataset.ref||"")?view.dataset.ref:"";
-  const audio=view.querySelector(".growth-player audio"),player=view.querySelector(".growth-player-ui");
+  const listen=document.querySelector("[data-growth-audio]")||view;
+  const audio=listen.querySelector(".growth-player audio"),player=listen.querySelector(".growth-player-ui");
   if(audio&&player){
-    const play=player.querySelector(".growth-play"),path=play.querySelector("path"),progress=player.querySelector("progress"),time=player.querySelector(".growth-time"),notice=view.querySelector(".growth-audio-status");
+    const play=player.querySelector(".growth-play"),path=play.querySelector("path"),progress=player.querySelector("progress"),time=player.querySelector(".growth-time"),notice=listen.querySelector(".growth-audio-status");
     const clock=n=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
     function sync(){const paused=audio.paused||audio.ended;play.setAttribute("aria-label",paused?"試聴を再生":"試聴を一時停止");path.setAttribute("d",paused?"M8 4v16l13-8z":"M6 4h4v16H6z M14 4h4v16h-4z");if(Number.isFinite(audio.duration)&&audio.duration>0){progress.max=audio.duration;progress.value=audio.currentTime;time.textContent=clock(audio.paused&&audio.currentTime===0?audio.duration:audio.currentTime)+" / "+clock(audio.duration);}}
     if(/30秒/.test(audio.getAttribute("aria-label")||""))time.textContent="0:30";
     for(const name of ["loadedmetadata","durationchange","timeupdate","play","pause","ended"])audio.addEventListener(name,sync);
-    function fallback(){player.hidden=true;audio.hidden=false;audio.controls=true;view.querySelector(".growth-player-fallback").hidden=false;notice.textContent="試聴できない場合は再読み込みしてください。";}
+    function fallback(){player.hidden=true;audio.hidden=false;audio.controls=true;listen.querySelector(".growth-player-fallback").hidden=false;notice.textContent="試聴できない場合は再読み込みしてください。";}
     audio.addEventListener("error",fallback);
     play.addEventListener("click",async()=>{try{if(audio.paused){if(audio.ended)audio.currentTime=0;await audio.play();}else audio.pause();sync();}catch{fallback();}});
-    audio.hidden=true;player.hidden=false;view.querySelector(".growth-player-fallback").hidden=true;sync();
+    audio.hidden=true;player.hidden=false;listen.querySelector(".growth-player-fallback").hidden=true;sync();
   }
   const modal=$("growth-dialog"),formRoot=$("growth-form");
   const quick=growthQuickShare(view);

@@ -535,3 +535,17 @@ body:has(.fan-home) .header-cta{border-radius:24px;border-color:#be2448;padding:
 .growth-inline .growth-jointext{min-width:0}
 @media(min-width:760px){.growth-inline{grid-template-columns:1.2fr 1fr;align-items:start}.growth-inline .growth-dialog{position:fixed}}
 @media(max-width:740px){.growth-inline{margin:14px auto;grid-template-columns:1fr}.growth-inline .growth-hero,.growth-inline .growth-join{padding:14px}}
+
+/* Izumi landing: first discover the music, then understand the project and reserve. */
+.izumi-page .izumi-landing-hero:has(.izumi-landing-summary){grid-template-areas:"heading heading" "photo summary"}
+.izumi-landing-summary{grid-area:summary;min-width:0;align-self:center;padding:12px 16px;border:1px solid #805065;background:#211923;border-radius:10px}
+.izumi-summary-count{font-size:16px;color:#f9f7fb;margin:4px 0}
+.izumi-summary-count strong{font-size:32px;color:#ffb1c7;font-variant-numeric:tabular-nums}
+.izumi-landing-summary>p:not(.izumi-overline):not(.izumi-summary-count){font-size:13px;color:#e4d7e3;margin:3px 0}
+.izumi-landing-summary .izumi-main-button{display:block;margin-top:9px;text-align:center}
+.izumi-page .growth-listen{max-width:900px;margin:18px auto;padding:18px;background:#211923;border:1px solid #68455b;border-radius:14px;scroll-margin-top:16px}
+.growth-listen .growth-player{margin-top:10px}
+.growth-listen .growth-listen-share{display:block;text-align:center;color:#ffc4d3;text-decoration:underline;text-underline-offset:3px;font-size:13px;padding:12px 0 0}
+.izumi-page .izumi-order .izumi-reservation-panel{max-width:900px}
+.growth-inline .growth-hero:has(#growth-share) .growth-heading:has(.growth-eyebrow):not(:has(h2))+#growth-share{margin-top:5px;border-top:0;padding-top:0}
+@media(max-width:740px){.izumi-page .izumi-landing-hero:has(.izumi-landing-summary){grid-template-areas:"heading" "photo" "summary";gap:10px}.izumi-landing-summary{padding:10px 12px}.izumi-summary-count strong{font-size:26px}.izumi-page .growth-listen{margin:14px auto;padding:14px}}

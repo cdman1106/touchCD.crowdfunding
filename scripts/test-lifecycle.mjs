@@ -344,6 +344,12 @@ async function growthFlow(){
     const target=dest.pathname+dest.search;
     let publicPage=await (await run(target)).text();
     check("growth embedded in existing project",publicPage.includes("growth-inline")&&publicPage.includes("id=\"growth-account\"")&&publicPage.includes("id=\"open-reserve\""));
+    db.sql.prepare("INSERT INTO artists(slug,name) VALUES('izumi-wada','Fixture Izumi') ON CONFLICT DO NOTHING").run();
+    db.sql.prepare("INSERT INTO projects(id,artist_slug,slug,title,price,deadline,visibility,reservation_open) VALUES('izumi-wada-jazz-date','izumi-wada','a-jazz-date-with-izumi','Fixture Izumi',3000,?,'listed',1) ON CONFLICT DO NOTHING").run(new Date(Date.now()+30*86400000).toISOString());
+    const izumi=await (await run("/works/izumi-wada")).text();
+    const order=["id=\"izumi-top-reserved\"","id=\"fan-community\"","id=\"izumi-story\"","id=\"izumi-product\"","class=\"izumi-landing-flow\"","id=\"izumi-order\"","id=\"fan-share\"","id=\"fan-account\"","id=\"izumi-directory\""].map(x=>izumi.indexOf(x));
+    check("Izumi music-story-product-reservation-share order",order.every((n,i)=>n>=0&&(i===0||n>order[i-1])));
+    check("Izumi unique booking and audio controls",(izumi.match(/id=\"open-reserve\"/g)||[]).length===1&&(izumi.match(/id=\"fan-community\"/g)||[]).length===1);
     check("growth public page hides email and private stats",!publicPage.includes("a@example.test")&&!publicPage.includes("この紹介から生まれた新しいファン"));
     check("growth unapproved audio hidden",!publicPage.includes("<audio"));
     await call(path,{action:"settings",weekly:true,publicStats:true},200,a.cookie);
