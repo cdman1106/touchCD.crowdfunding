@@ -97,7 +97,9 @@ async function flow(success){
       return reservation.id;
     }
     if(success){
-      for(const path of ["/","/about","/guide","/for-artists","/artists/fixture","/artists/fixture/fixture","/works/izumi-wada","/works/izumi-wada/artist","/works/izumi-wada/making","/works/izumi-wada/product","/works/izumi-wada/experience","/works/izumi-wada/payment","/works/izumi-wada/delivery","/works/izumi-wada/live","/works/izumi-wada/faq","/works/izumi-wada/reserve","/consultation","/tokushoho","/manage","/site.css","/app.js"]){const r=await run(path);check("公開ページ "+path,r.status===200);}
+      for(const path of ["/","/about","/guide","/for-artists","/artists/fixture","/artists/fixture/fixture","/works/izumi-wada","/works/izumi-wada/artist","/works/izumi-wada/making","/works/izumi-wada/product","/works/izumi-wada/experience","/works/izumi-wada/payment","/works/izumi-wada/delivery","/works/izumi-wada/live","/works/izumi-wada/faq","/consultation","/tokushoho","/manage","/site.css","/app.js"]){const r=await run(path);check("公開ページ "+path,r.status===200);}
+      const oldReserve=await run("/works/izumi-wada/reserve");
+      check("Izumi old reservation URL goes to single booking panel",oldReserve.status===302&&new URL(oldReserve.headers.get("Location")).hash==="#izumi-order");
       const root=await (await run("/")).text(),about=await (await run("/about")).text(),guide=await (await run("/guide")).text(),artist=await (await run("/for-artists")).text();
       check("トップは作品一覧を優先・長い説明なし",root.includes('id="releases"')&&!root.includes('id="guide"')&&!root.includes('id="about-touchcd"'));
       check("4ページ共通メニューと現在地",[root,about,guide,artist].every(html=>(html.match(/class="fan-main-nav-number"/g)||[]).length===4&&(html.match(/aria-current="page"/g)||[]).length===1));
@@ -350,6 +352,7 @@ async function growthFlow(){
     const order=["id=\"izumi-top-reserved\"","id=\"fan-community\"","id=\"izumi-story\"","id=\"izumi-product\"","class=\"izumi-landing-flow\"","id=\"izumi-order\"","id=\"fan-share\"","id=\"fan-account\"","id=\"izumi-directory\""].map(x=>izumi.indexOf(x));
     check("Izumi music-story-product-reservation-share order",order.every((n,i)=>n>=0&&(i===0||n>order[i-1])));
     check("Izumi unique booking and audio controls",(izumi.match(/id=\"open-reserve\"/g)||[]).length===1&&(izumi.match(/id=\"fan-community\"/g)||[]).length===1);
+    check("Izumi single reservation progress and no duplicated price panel",(izumi.match(/id=\"reservation-count\"/g)||[]).length===1&&!izumi.includes("class=\"izumi-reservation-price\""));
     check("growth public page hides email and private stats",!publicPage.includes("a@example.test")&&!publicPage.includes("この紹介から生まれた新しいファン"));
     check("growth unapproved audio hidden",!publicPage.includes("<audio"));
     await call(path,{action:"settings",weekly:true,publicStats:true},200,a.cookie);

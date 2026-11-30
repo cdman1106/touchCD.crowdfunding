@@ -402,6 +402,10 @@ async function handleRequest(request, env) {
     }
     if (["/preview/izumi-wada/artist", "/works/izumi-wada/artist"].includes(pathname)) return assetResponse(request, "/", izumiStoryPage(request, "artist"));
     if (["/preview/izumi-wada/making", "/works/izumi-wada/making"].includes(pathname)) return assetResponse(request, "/", izumiStoryPage(request, "making"));
+    if(pathname==="/works/izumi-wada/reserve"||pathname==="/works/izumi-wada/reserve/"){
+      const target=new URL("/works/izumi-wada",url);target.search=url.search;target.hash="izumi-order";
+      return new Response(null,{status:302,headers:{Location:target.href,"Cache-Control":"no-store"}});
+    }
     const izumiSubpage = pathname.match(/^\/(?:works|preview)\/izumi-wada\/(product|experience|payment|delivery|live|faq|reserve)\/?$/);
     if (izumiSubpage) {
       const campaign = await findCampaign(env, { id: izumiCampaignId });

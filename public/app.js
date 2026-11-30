@@ -42,8 +42,6 @@ function initializeBooking() {
     const booked = data.unlimited ? reserved + demoCount : Math.min(capacity, reserved + demoCount);
     const canReserve = accepting && (data.unlimited || booked < capacity);
     set("reservation-count", booked);
-    if($("izumi-top-reserved"))set("izumi-top-reserved",booked);
-    if($("izumi-top-goal"))set("izumi-top-goal",reservationGoal);
     set("reservation-note", data.outcome==="failed"?"募集を終了しました。":data.outcome==="succeeded"?"製造が決定しました。":booked >= reservationGoal ? "支払い案内の条件を達成しました。" : `あと${reservationGoal - booked}個で支払い案内へ。`);
     $("reservation-progress").max = reservationGoal;
     set("reservation-target", reservationGoal);
@@ -392,7 +390,7 @@ function initializeFanPanel(view,campaignData){
   const actions=fanElement("div",null,"fan-community-actions");
   const live=fanElement("p");live.setAttribute("role","status");
   const content=fanElement("div",null,"fan-community-content");
-  panel.append(actions,live,content);
+  if(integrated){const optional=fanElement("details",null,"fan-extra-options");optional.append(fanElement("summary","通知・応援メッセージを送る"),actions);panel.append(live,content,optional);}else panel.append(actions,live,content);
   const anchor=view.querySelector(".izumi-landing-booking")||view.querySelector(".izumi-order")||view.querySelector(".reservation-card");
   if(integrated)integrated.after(panel);
   else if(anchor&&anchor.closest(".izumi-hero"))anchor.closest(".izumi-hero").after(panel);

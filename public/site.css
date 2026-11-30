@@ -549,3 +549,19 @@ body:has(.fan-home) .header-cta{border-radius:24px;border-color:#be2448;padding:
 .izumi-page .izumi-order .izumi-reservation-panel{max-width:900px}
 .growth-inline .growth-hero:has(#growth-share) .growth-heading:has(.growth-eyebrow):not(:has(h2))+#growth-share{margin-top:5px;border-top:0;padding-top:0}
 @media(max-width:740px){.izumi-page .izumi-landing-hero:has(.izumi-landing-summary){grid-template-areas:"heading" "photo" "summary";gap:10px}.izumi-landing-summary{padding:10px 12px}.izumi-summary-count strong{font-size:26px}.izumi-page .growth-listen{margin:14px auto;padding:14px}}
+
+/* Clear ownership of content: small detail links and collapsed page navigation. */
+.izumi-nav-fold{margin:12px 0 22px;padding:10px 14px;background:#211923;border:1px solid #68455b;border-radius:10px}
+.izumi-nav-fold summary{cursor:pointer;color:#ffc4d3;font-size:14px;font-weight:750;padding:5px 0}
+.izumi-nav-fold .izumi-section-menu{margin:12px 0 0}
+.izumi-page .izumi-short-detail{padding:14px 16px;margin:20px 0;background:#261d29;border:1px solid #816576;border-radius:12px}
+.izumi-short-detail h2{font-size:20px;margin-bottom:6px}
+.izumi-short-detail p{font-size:14px;color:#e4d6df}
+.izumi-topic-links{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.izumi-topic-links .izumi-outline{margin:0;flex:1 1 160px;justify-content:center;text-align:center;font-size:13px}
+.izumi-landing-summary progress{width:100%;accent-color:#ff617d}
+.izumi-landing-summary #reservation-note{font-size:12px;color:#ffc4d3}
+.fan-extra-options{margin-top:14px;border-top:1px solid #68455b;padding-top:12px}
+.fan-extra-options summary{cursor:pointer;color:#ffc4d3;font-size:14px;font-weight:700}
+.fan-extra-options .fan-community-actions{margin-top:10px}
+@media(max-width:740px){.izumi-page .izumi-short-detail{margin:14px 0;padding:12px}.izumi-topic-links .izumi-outline{flex-basis:100%}.izumi-nav-fold{margin:8px 0 14px}}
