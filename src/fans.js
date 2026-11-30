@@ -39,7 +39,7 @@ async function fanApi(request,env,c) {
   const b=await readBody(request),a=b?.action,now=Date.now();
   if(a==="visit"){
     if(!uuidLike(b.visitor))return json({error:"無効な識別子"},400);
-    const [source,medium]=fanSource(b);
+    const [source,medium]=await growthSource(db,c,b);
     await db.prepare("INSERT OR IGNORE INTO fan_visits VALUES (?,?,?,?,?)").bind(c.id,b.visitor,source,medium,now).run();
     return json({ok:true});
   }
@@ -109,7 +109,7 @@ async function fanManage(request,env,c) {
       db.prepare("SELECT n.status,COUNT(*) AS count FROM fan_notices n JOIN fan_subscriptions s ON s.id=n.subscription_id WHERE ((s.scope='favorite' AND s.target=?) OR (s.scope='follow' AND s.target=?)) AND n.status<>'existing' GROUP BY n.status").bind(c.id,c.artistSlug).all()
     ]);
     const votes=content?.poll_id? (await db.prepare("SELECT choice,COUNT(*) AS count FROM fan_votes WHERE poll_id=? GROUP BY choice").bind(content.poll_id).all()).results:[];
-    return json({visits:visits.results,reserved:reserved.results,messages:messages.results,posts:posts.results,content,votes,subscriptions:subscriptions.results,notices:notices.results});
+    return json({visits:visits.results,reserved:reserved.results,messages:messages.results,posts:posts.results,content,votes,subscriptions:subscriptions.results,notices:notices.results,growth:await growthAnalytics(db,c)});
   }
   if(request.method!=="PUT")return json({error:"操作できません。"},405);
   const b=await readBody(request,850000),a=b?.action,now=Date.now();

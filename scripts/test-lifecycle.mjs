@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 
 const src=await readFile(new URL("../dist/server/index.js",import.meta.url),"utf8");
-const makeWorker=new Function("fetch",src.replace("export default {","const testedWorker = {")+"\nreturn {worker:testedWorker, runPaymentAutomation, runFanNotices, decideCampaign, findCampaign, publicData};");
+const makeWorker=new Function("fetch",src.replace("export default {","const testedWorker = {")+"\nreturn {worker:testedWorker, runPaymentAutomation, runFanNotices, runGrowthWeekly, decideCampaign, findCampaign, publicData};");
 const origin="https://touchcd-crowdfunding.com";
 const secret="fixture-only-signing-secret-not-a-real-key";
 const tests=[];
@@ -310,3 +310,49 @@ for(const name of ["app.js","manage.js"]){
 
 console.log("touchCD isolated lifecycle checks passed: "+tests.length);
 for(const label of tests)console.log("PASS "+label);
+
+
+async function growthFlow(){
+  const db=localDB(),mail=[],{worker,runGrowthWeekly}=makeWorker(async()=>{throw Error("No network");});
+  const env={DB:db,SHOW_DEMO_CAMPAIGNS:"0",RESERVATIONS_OPEN:"1",MAIL_PROVIDER:"cloudflare",MAIL_FROM:"fixture@example.test",EMAIL_VERIFICATION_SECRET:secret,ADMIN_TOKEN:"fixture-admin-token-not-a-production-key",EMAIL:{async send(m){mail.push(m);}}};
+  const q="?artist=fixture&project=fixture",path="/api/growth"+q;
+  const run=(p,b,cookie="",method,headers={})=>worker.fetch(new Request(origin+p,{method:method||(b===undefined?"GET":"POST"),headers:{Origin:origin,"Content-Type":"application/json",...(cookie?{Cookie:cookie}:{}),...headers},...(b===undefined?{}:{body:JSON.stringify(b)})}),env);
+  async function call(p,b,status=200,cookie="",method,headers){const r=await run(p,b,cookie,method,headers);const v=await r.json();assert.equal(r.status,status,p+": "+JSON.stringify(v));return {v,cookie:r.headers.get("Set-Cookie")?.split(";")[0]};}
+  async function join(email,ref="",weekly=false,mode="join"){
+    const {v}=await call(path,{action:"code",mode,email,consent:true});
+    const code=mail.at(-1).text.match(/認証コード：(\d{6})/)[1];
+    const b={action:"confirm",mode,email,id:v.id,code,ref,weekly,consent:true};
+    await call(path,{...b,code:code==="000000"?"111111":"000000"},422);
+    const confirmed=await call(path,b);await call(path,b,422);return confirmed;
+  }
+  try{
+    await run("/api/campaign"+q);
+    db.sql.prepare("INSERT INTO artists(slug,name) VALUES('fixture','Fixture artist')").run();
+    db.sql.prepare("INSERT INTO projects(id,artist_slug,slug,title,price,deadline,visibility,reservation_open) VALUES('fixture','fixture','fixture','Fixture',3000,?,'listed',1)").run(new Date(Date.now()+30*86400000).toISOString());
+    check("growth anonymous private profile denied",(await run(path)).status===401);
+    const a=await join("a@example.test","",true),b=await join("b@example.test",a.v.id);
+    check("growth zero purchase obligations",db.sql.prepare("SELECT COUNT(*) AS n FROM reservations").get().n===0);
+    check("growth distinct membership",a.v.id!==b.v.id&&db.sql.prepare("SELECT COUNT(*) AS n FROM growth_members").get().n===2);
+    await call("/api/fans"+q,{action:"visit",visitor:crypto.randomUUID(),source:"fan-"+a.v.id,medium:"referral"});
+    const mine=await call(path,undefined,200,a.cookie);
+    check("growth verified referral counts",mine.v.stats.fans===1&&mine.v.stats.visits===1&&mine.v.stats.units===0);
+    const duplicate=await join("a@example.test",b.v.id,false);
+    check("growth duplicate and self-attribution prevented",duplicate.v.id===a.v.id&&db.sql.prepare("SELECT referred_by FROM growth_members WHERE id=?").get(a.v.id).referred_by===null);
+    let publicPage=await (await run("/f/"+a.v.id)).text();
+    check("growth public page hides email and private stats",!publicPage.includes("a@example.test")&&!publicPage.includes("この紹介から生まれた新しいファン"));
+    check("growth unapproved audio hidden",!publicPage.includes("<audio"));
+    await call(path,{action:"settings",weekly:true,publicStats:true},200,a.cookie);
+    publicPage=await (await run("/f/"+a.v.id)).text();
+    check("growth opt-in aggregate social sharing",publicPage.includes("新しいファン：1人")&&!publicPage.includes("b@example.test"));
+    const qr=await run("/f/"+a.v.id+"/card.svg");
+    check("growth local QR card",(qr.headers.get("Content-Type")||"").includes("image/svg+xml")&&(await qr.text()).includes("<path"));
+    const admin=await call("/api/manage/fans?id=fixture",undefined,200,"","GET",{Authorization:"Bearer "+env.ADMIN_TOKEN});
+    check("growth artist analytics",admin.v.growth.members===2&&admin.v.growth.referred===1);
+    const now=new Date();const day=(8-now.getUTCDay())%7||7;const monday=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+day,9);
+    await runGrowthWeekly(env,monday);await runGrowthWeekly(env,monday);
+    check("growth weekly opt-in and once-only",mail.filter(m=>m.subject.includes("週間応援レポート")).length===1&&mail.find(m=>m.subject.includes("週間応援レポート")).to==="a@example.test");
+    await call(path,{action:"logout"},200,a.cookie);
+    check("growth logout invalidates session",(await run(path,undefined,a.cookie)).status===401);
+  }finally{db.sql.close();}
+}
+await growthFlow();

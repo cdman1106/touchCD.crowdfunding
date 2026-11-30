@@ -216,7 +216,7 @@ async function reserve(request, env, campaign) {
   const consume = db.prepare("DELETE FROM email_verifications WHERE id = ? AND EXISTS (SELECT 1 FROM reservations WHERE id = ?)")
     .bind(verificationId, id);
   await ensureFanFeatures(db);
-  const [source,medium] = fanSource(form.attribution);
+  const [source,medium] = await growthSource(db,campaign,form.attribution,email);
   const attribution = db.prepare("INSERT INTO fan_attribution SELECT id,?,? FROM reservations WHERE id=?").bind(source,medium,id);
   const [, saved] = await db.batch([attempt, insert, consume, attribution]);
   if (!saved.meta.changes) {
@@ -380,6 +380,10 @@ async function handleRequest(request, env) {
   const url = new URL(request.url);
   const { pathname, origin } = url;
   const route = parseRelease(pathname);
+  const growthRoute=pathname.match(/^\/f\/([a-f0-9]{32})(\/card\.svg)?$/);
+  if(growthRoute)return growthRefRoute(request,env,growthRoute[1],!!growthRoute[2]);
+  const growthMusic=pathname.match(/^\/fan\/music\/([a-z0-9-]+)\/([a-z0-9-]+)$/);
+  if(growthMusic&&["GET","HEAD"].includes(request.method))return growthPage(request,env,await findCampaign(env,{artist:growthMusic[1],project:growthMusic[2]}));
   if(pathname==="/fan-unsubscribe")return fanUnsubscribe(request,env,url);
   const fanAudio=pathname.match(/^\/fan-audio\/([a-zA-Z0-9_-]+)\.mp3$/);
   if(fanAudio)return serveFanAudio(request,env,fanAudio[1]);
@@ -436,6 +440,7 @@ async function handleRequest(request, env) {
   const artist = url.searchParams.get("artist");
   const project = url.searchParams.get("project");
   const id = url.searchParams.get("id");
+  if(pathname==="/api/growth")return growthApi(request,env,await findCampaign(env,{artist,project}));
   if(pathname==="/api/fans")return fanApi(request,env,await findCampaign(env,{artist,project}));
   if ((pathname === "/api/campaign" && request.method === "GET") ||
       (["/api/reservations", "/api/verify-email", "/api/cancel-code", "/api/cancel-reservation", "/api/lookup-code", "/api/lookup-reservations"].includes(pathname) && request.method === "POST")) {
@@ -553,11 +558,11 @@ async function ensureReleaseDetails(db) {
 }
 
 export default {
-  async scheduled(controller,env,ctx){ctx.waitUntil(Promise.allSettled([runPaymentAutomation(env),runFanNotices(env)]));},
+  async scheduled(controller,env,ctx){ctx.waitUntil(Promise.allSettled([runPaymentAutomation(env),runFanNotices(env),runGrowthWeekly(env)]));},
   async fetch(request, env) {
     try {
       const { pathname } = new URL(request.url);
-      if (env.DB && (pathname === "/" || pathname.startsWith("/artists/") || pathname.startsWith("/works/") || pathname.startsWith("/preview/") || pathname.startsWith("/payment/") || pathname.startsWith("/delivery-payment/") || pathname.startsWith("/api/"))) {
+      if (env.DB && (pathname === "/" || pathname.startsWith("/artists/") || pathname.startsWith("/works/") || pathname.startsWith("/preview/") || pathname.startsWith("/payment/") || pathname.startsWith("/delivery-payment/") || pathname.startsWith("/api/") || pathname.startsWith("/fan/music/"))) {
         await ensureReleaseDetails(env.DB);
       }
       return await handleRequest(request, env);

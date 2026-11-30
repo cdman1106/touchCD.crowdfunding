@@ -483,7 +483,8 @@ async function loadFanAdmin(projectId){
     catch(e){feedback.textContent=e.message;button.disabled=false;}
   };
   const counts=fanAdminEl("p","お気に入り "+(result.subscriptions.find(x=>x.scope==="favorite")?.count||0)+"人 ／ アーティストフォロー "+(result.subscriptions.find(x=>x.scope==="follow")?.count||0)+"人");
-  section.append(counts,fanAdminEl("p","通知履歴："+(result.notices.map(n=>n.status+" "+n.count+"件").join(" / ")||"なし")));
+  if(result.growth){const g=result.growth;section.append(fanAdminEl("h3","アーティスト別ファン獲得"),fanAdminEl("p","無料ファン "+g.members+"人 ／ 紹介経由 "+g.referred+"人 ／ 週間通知 "+g.weekly+"人"),fanAdminEl("p","紹介訪問 "+g.visits+"セッション ／ 予約 "+g.reservations+"件・"+g.units+"個"));}
+   section.append(counts,fanAdminEl("p","通知履歴："+(result.notices.map(n=>n.status+" "+n.count+"件").join(" / ")||"なし")));
   section.append(fanAdminEl("h3","流入元別の集客実績"));
   const table=document.createElement("table");const th=document.createElement("tr");
   ["流入元","種別","計測セッション","有効予約件数","予約個数"].forEach(t=>th.append(fanAdminEl("th",t)));table.append(th);
