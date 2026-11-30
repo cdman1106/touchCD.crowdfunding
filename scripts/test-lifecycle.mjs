@@ -349,7 +349,7 @@ async function growthFlow(){
     db.sql.prepare("INSERT INTO artists(slug,name) VALUES('izumi-wada','Fixture Izumi') ON CONFLICT DO NOTHING").run();
     db.sql.prepare("INSERT INTO projects(id,artist_slug,slug,title,price,deadline,visibility,reservation_open) VALUES('izumi-wada-jazz-date','izumi-wada','a-jazz-date-with-izumi','Fixture Izumi',3000,?,'listed',1) ON CONFLICT DO NOTHING").run(new Date(Date.now()+30*86400000).toISOString());
     const izumi=await (await run("/works/izumi-wada")).text();
-    const order=["id=\"izumi-top-reserved\"","id=\"fan-community\"","id=\"izumi-story\"","id=\"izumi-product\"","class=\"izumi-landing-flow ","id=\"izumi-order\"","id=\"fan-share\"","id=\"fan-account\"","id=\"izumi-directory\""].map(x=>izumi.indexOf(x));
+    const order=["id=\"fan-community\"","id=\"izumi-story\"","id=\"izumi-product\"","class=\"izumi-landing-flow ","id=\"izumi-order\"","id=\"izumi-reservation-progress\"","予約のお手続き","id=\"fan-share\"","id=\"fan-account\"","id=\"izumi-directory\""].map(x=>izumi.indexOf(x));
     check("Izumi music-story-product-reservation-share order",order.every((n,i)=>n>=0&&(i===0||n>order[i-1])));
     check("Izumi unique booking and audio controls",(izumi.match(/id=\"open-reserve\"/g)||[]).length===1&&(izumi.match(/id=\"fan-community\"/g)||[]).length===1);
     check("Izumi single reservation progress and no duplicated price panel",(izumi.match(/id=\"reservation-count\"/g)||[]).length===1&&!izumi.includes("class=\"izumi-reservation-price\""));
