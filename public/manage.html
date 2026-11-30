@@ -17,6 +17,8 @@
     <p>登録済みの管理者メールアドレスに認証コードを送信します。</p>
     <button type="button" id="send-admin-code" class="primary">認証コードを送信</button>
     <label>8桁の認証コード<input id="admin-code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" required autocomplete="one-time-code"></label>
+    <label class="check-field"><input id="admin-remember" type="checkbox" checked> この端末で30日間ログインを保持する</label>
+    <p class="field-note">共用端末ではチェックを外してください。ログアウトすると保持も解除されます。</p>
     <button type="submit" class="primary">ログイン</button>
   </form>
   <div class="admin-layout" id="workspace" hidden>

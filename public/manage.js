@@ -7,7 +7,7 @@ const guideDialog = $("payment-guide-dialog");
 const status = $("admin-status");
 const labels = { draft: "下書き", unlisted: "リンク限定", listed: "一覧掲載" };
 const pathFor = ({ artistSlug, slug }) => `/artists/${artistSlug}/${slug}`;
-let key = "";
+
 let adminChallenge = "";
 let stripeConfigured = false;
 let automationConfig=null;
@@ -28,10 +28,10 @@ const matchesPickup = (entry, code) => Boolean(entry.pickup_code && [compactCode
 
 async function api(path, body, method = "PUT") {
   const headers = {};
-  if (key) headers.Authorization = `Bearer ${key}`;
+
   if (body) headers["Content-Type"] = "application/json";
   const response = await fetch(`/api/manage/${path}`, {
-    headers,
+    headers, credentials: "same-origin", cache: "no-store",
     ...(body && { method, body: JSON.stringify(body) }),
   });
   const result = await response.json();
@@ -311,7 +311,7 @@ function showError(error) {
 }
 
 async function adminLoginAction(action, body = {}) {
-  const response = await fetch("/api/admin-login/"+action,{method:"POST",headers:{"Content-Type":"application/json",...(key?{Authorization:"Bearer "+key}:{})},body:JSON.stringify(body)});
+  const response = await fetch("/api/admin-login/"+action,{method:"POST",credentials:"same-origin",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const result = await response.json();
   if (!response.ok) throw Object.assign(new Error(result.error),{status:response.status});
   return result;
@@ -325,12 +325,12 @@ login.addEventListener("submit",async event=>{
   event.preventDefault();
   if (!adminChallenge) {status.textContent="先に認証コードを送信してください。";return;}
   const button=login.querySelector('button[type="submit"]');button.disabled=true;
-  try {const result=await adminLoginAction("verify",{id:adminChallenge,code:$("admin-code").value.trim()});key=result.token;adminChallenge="";await load();status.textContent="ログインしました。";}
+  try {const result=await adminLoginAction("verify",{id:adminChallenge,code:$("admin-code").value.trim(),remember:$("admin-remember").checked});adminChallenge="";await load();status.textContent=result.remember?"ログインしました。この端末では30日間ログインを保持します。":"ログインしました。";}
   catch(error){showError(error);}finally{button.disabled=false;}
 });
 $("admin-logout").addEventListener("click",async()=>{
-  try {await adminLoginAction("logout");}catch(error){status.textContent=error.message;}
-  finally{key="";projects=[];reservations=[];selected=null;$("workspace").hidden=true;login.hidden=false;status.textContent="ログアウトしました。";}
+  try {await adminLoginAction("logout");projects=[];reservations=[];selected=null;$("workspace").hidden=true;login.hidden=false;status.textContent="ログアウトしました。";}
+  catch(error){status.textContent="ログアウトできませんでした。通信を確認し、再度お試しください。";}
 });
 $("new-project").addEventListener("click", () => {
   select(null).catch(showError);

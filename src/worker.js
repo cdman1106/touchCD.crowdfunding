@@ -82,34 +82,51 @@ async function requestAdminCode(request, env) {
   }
   return json({id});
 }
+const adminCookieName = "__Secure-touchcd_admin";
+const adminRememberSeconds = 30 * 24 * 60 * 60;
+function adminCookieToken(request) {
+  const raw = request.headers.get("Cookie") || "";
+  return raw.split(";").map(s=>s.trim()).find(s=>s.startsWith(adminCookieName+"="))?.slice(adminCookieName.length+1) || "";
+}
+function adminCookie(value, maxAge) {
+  return adminCookieName+"="+value+"; Path=/api/; HttpOnly; Secure; SameSite=Strict"+(maxAge===undefined?"":"; Max-Age="+maxAge);
+}
+function adminCookieResponse(value,cookie) {
+  const response=json(value);
+  response.headers.append("Set-Cookie",cookie);
+  response.headers.set("Cache-Control","no-store");
+  return response;
+}
 async function verifyAdminCode(request,env) {
   if (!env.DB || !mailReady(env) || !validEmail(adminEmail(env))) return json({error:"ログインできません。"},503);
   const body=await readBody(request);
   if (!uuidLike(body?.id) || typeof body.code !== "string" || !/^\d{8}$/.test(body.code)) return json({error:"8桁の認証コードをご確認ください。"},400);
   const db=env.DB,now=Date.now(),digest=await emailDigest(env,["admin-code",body.id,body.code]);
   const token=crypto.randomUUID()+crypto.randomUUID();
+  const remember=body.remember===true;
+  const expires=now+(remember?adminRememberSeconds*1000:2*60*60_000);
   const sessionDigest=await emailDigest(env,["admin-session",token]);
   const check="id = ? AND expires_at > ? AND attempts < 5";
   const [failed, saved] = await db.batch([
     db.prepare("UPDATE admin_challenges SET attempts = attempts + 1 WHERE "+check+" AND digest <> ?").bind(body.id,now,digest),
-    db.prepare("INSERT INTO admin_sessions(digest,expires_at) SELECT ?,? WHERE EXISTS (SELECT 1 FROM admin_challenges WHERE "+check+" AND digest = ?)").bind(sessionDigest,now+2*60*60_000,body.id,now,digest),
+    db.prepare("INSERT INTO admin_sessions(digest,expires_at) SELECT ?,? WHERE EXISTS (SELECT 1 FROM admin_challenges WHERE "+check+" AND digest = ?)").bind(sessionDigest,expires,body.id,now,digest),
     db.prepare("DELETE FROM admin_challenges WHERE "+check+" AND digest = ?").bind(body.id,now,digest)
   ]);
   if (!saved.meta.changes) return json({error:"認証コードが違うか期限切れです。"},401);
-  return json({token});
+  return adminCookieResponse({authenticated:true,remember,expiresAt:expires},adminCookie(token,remember?adminRememberSeconds:undefined));
 }
 
 async function authorized(request, env) {
   const token = env.ADMIN_TOKEN;
   const header = request.headers.get("Authorization") || "";
-  if (!header.startsWith("Bearer ") || header.length > 1024) return false;
-  const presented = header.slice(7);
+  const bearer = header.startsWith("Bearer ") && header.length <= 1024 ? header.slice(7) : "";
+  const presented = adminCookieToken(request) || bearer;
   if (env.DB && mailReady(env) && /^[a-f0-9-]{72}$/.test(presented)) {
     const digest = await emailDigest(env, ["admin-session",presented]);
     const session = await env.DB.prepare("SELECT 1 FROM admin_sessions WHERE digest = ? AND expires_at > ?").bind(digest,Date.now()).first();
     if (session) return true;
   }
-  if (!token || token.length < 24) return false;
+  if (!bearer || !token || token.length < 24) return false;
   const encoder = new TextEncoder();
   const [actual, expected] = await Promise.all([
     crypto.subtle.digest("SHA-256", encoder.encode(header.slice(7))),
@@ -411,10 +428,10 @@ async function handleRequest(request, env) {
   if (pathname === "/api/admin-login/verify" && request.method === "POST") return verifyAdminCode(request,env);
   if (pathname === "/api/admin-login/logout" && request.method === "POST") {
     if (env.DB && mailReady(env)) {
-      const token = (request.headers.get("Authorization") || "").slice(7);
-      if (/^[a-f0-9-]{72}$/.test(token)) await env.DB.prepare("DELETE FROM admin_sessions WHERE digest = ?").bind(await emailDigest(env,["admin-session",token])).run();
+      const tokens = new Set([adminCookieToken(request),(request.headers.get("Authorization") || "").slice(7)]);
+      for (const token of tokens) if (/^[a-f0-9-]{72}$/.test(token)) await env.DB.prepare("DELETE FROM admin_sessions WHERE digest = ?").bind(await emailDigest(env,["admin-session",token])).run();
     }
-    return json({loggedOut:true});
+    return adminCookieResponse({loggedOut:true},adminCookie("",0));
   }
   const artist = url.searchParams.get("artist");
   const project = url.searchParams.get("project");
