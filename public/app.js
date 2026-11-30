@@ -518,18 +518,18 @@ function growthQuickShare(view){
     try{await navigator.clipboard.writeText(url);status.textContent="音楽紹介リンクをコピーしました。";fallback.hidden=true;}
     catch{fallback.value=url;fallback.hidden=false;fallback.focus();fallback.select();status.textContent="表示されたリンクをコピーしてください。";}
   }
-  const line=fanElement("a","LINEで曲を紹介","secondary"),fb=fanElement("a","Facebookで共有","secondary");
+  const line=fanElement("a","LINEで曲を送る","secondary"),fb=fanElement("a","Facebookで共有","secondary");
   function refresh(){
     line.href="https://social-plugins.line.me/lineit/share?url="+encodeURIComponent(urlFor("line"))+"&text="+encodeURIComponent(msg);
     fb.href="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(urlFor("facebook"));
   }
   refresh();
-  group.append(line,fb);
+  group.append(line,fb,fanButton("リンクをコピー",()=>copy("copy")));
   if(typeof navigator.share==="function")group.append(fanButton("ほかのアプリで共有",async()=>{
     try{await navigator.share({title:"好きな音楽を紹介します",text:msg,url:urlFor("share")});}
     catch(e){if(e.name!=="AbortError")await copy("share");}
   }));
-  group.append(fanButton("紹介リンクをコピー",()=>copy("copy")),status,fallback);
+  group.append(status,fallback);
   const q=new URLSearchParams({artist:view.dataset.artist,project:view.dataset.project});
   function setPersonal(p){
     try{const u=new URL(p?.shareUrl);if(u.origin===location.origin&&u.pathname.startsWith("/f/")&&/^[a-f0-9]{32}$/.test(u.pathname.slice(3))){personal=u.href;refresh();}}catch{}
@@ -549,6 +549,19 @@ function initializeGrowthPage(view){
   const root=$("growth-account"),q=new URLSearchParams({artist:view.dataset.artist,project:view.dataset.project}),endpoint="/api/growth?"+q;
   const tagged=new URL(location.href).searchParams.get("ref");
   const ref=/^[a-f0-9]{32}$/.test(view.dataset.ref||tagged||"")?(view.dataset.ref||tagged):"";
+  const audio=view.querySelector(".growth-player audio"),player=view.querySelector(".growth-player-ui");
+  if(audio&&player){
+    const play=player.querySelector(".growth-play"),path=play.querySelector("path"),progress=player.querySelector("progress"),time=player.querySelector(".growth-time"),notice=view.querySelector(".growth-audio-status");
+    const clock=n=>Math.floor(n/60)+":"+String(Math.floor(n%60)).padStart(2,"0");
+    function sync(){const paused=audio.paused||audio.ended;play.setAttribute("aria-label",paused?"試聴を再生":"試聴を一時停止");path.setAttribute("d",paused?"M8 4v16l13-8z":"M6 4h4v16H6z M14 4h4v16h-4z");if(Number.isFinite(audio.duration)&&audio.duration>0){progress.max=audio.duration;progress.value=audio.currentTime;time.textContent=clock(audio.paused&&audio.currentTime===0?audio.duration:audio.currentTime)+" / "+clock(audio.duration);}}
+    if(/30秒/.test(audio.getAttribute("aria-label")||""))time.textContent="0:30";
+    for(const name of ["loadedmetadata","durationchange","timeupdate","play","pause","ended"])audio.addEventListener(name,sync);
+    function fallback(){player.hidden=true;audio.hidden=false;audio.controls=true;view.querySelector(".growth-player-fallback").hidden=false;notice.textContent="試聴できない場合は再読み込みしてください。";}
+    audio.addEventListener("error",fallback);
+    play.addEventListener("click",async()=>{try{if(audio.paused){if(audio.ended)audio.currentTime=0;await audio.play();}else audio.pause();sync();}catch{fallback();}});
+    audio.hidden=true;player.hidden=false;view.querySelector(".growth-player-fallback").hidden=true;sync();
+  }
+  const modal=$("growth-dialog"),formRoot=$("growth-form");
   const quick=growthQuickShare(view);
   quick.classList.add("growth-share-actions");
   view.querySelector("#growth-share").append(quick);
@@ -570,13 +583,15 @@ function initializeGrowthPage(view){
   }
   function link(label,href){const a=fanElement("a",label,"secondary");a.href=href;return a;}
   function form(mode="join"){
-    root.replaceChildren(fanElement("h3",mode==="join"?"無料ファン登録":"マイページにログイン"),fanElement("p","メール認証だけで利用できます。"),fanButton("戻る",showEntry,"growth-text-button"));
+    const title=fanElement("h2",mode==="join"?"無料ファン登録":"マイページにログイン");title.id="growth-form-heading";
+    const close=fanButton("閉じる",()=>modal.close(),"growth-text-button growth-close");
+    formRoot.replaceChildren(close,title,fanElement("p","購入予約とは別の無料サービスです。メール認証だけで利用できます。"));
     const select=fanElement("div",null,"fan-community-actions");
-    select.append(fanButton(mode==="join"?"登録済みの方はこちら":"初めての方はこちら",()=>form(mode==="join"?"login":"join")));root.append(select);
+    select.append(fanButton(mode==="join"?"登録済みの方はこちら":"初めての方はこちら",()=>form(mode==="join"?"login":"join"),"growth-text-button"));formRoot.append(select);
     const f=document.createElement("form"),mail=fanInput("メールアドレス","email",254),consent=fanInput(mode==="join"?"無料ファン登録・紹介計測・本人確認のためのメールアドレス利用に同意します。購入義務はありません。":"本人確認のためのメールアドレス利用に同意します。","checkbox"),weekly=fanInput("週間活動報告・応援活動のメールを受け取る（任意）","checkbox"),code=fanInput("6桁の認証コード","text",6),status=fanElement("p");
     mail.input.required=true;mail.input.autocomplete="email";consent.input.required=true;code.input.pattern="[0-9]{6}";code.input.inputMode="numeric";code.input.autocomplete="one-time-code";code.input.disabled=true;code.row.hidden=true;status.setAttribute("role","status");
     const submit=fanElement("button","認証コードを受け取る","primary");submit.type="submit";
-    f.append(mail.row,consent.row,...(mode==="join"?[weekly.row]:[]),code.row,submit,status);root.append(f);
+    f.append(mail.row,consent.row,...(mode==="join"?[weekly.row]:[]),code.row,submit,status);formRoot.append(f);if(!modal.open)modal.showModal();
     let id,confirmedEmail,optIn;
     f.addEventListener("submit",async e=>{
       e.preventDefault();submit.disabled=true;status.textContent="";
@@ -587,6 +602,7 @@ function initializeGrowthPage(view){
     });
   }
   function render(p){
+    if(modal.open)modal.close();
     quick.dispatchEvent(new CustomEvent("touchcd-growth-profile",{detail:p}));
     root.replaceChildren(fanElement("h3","あなたの紹介成果"),fanElement("p","無料ファン登録済み・購入予約とは別です。"));
     const stats=fanElement("div",null,"fan-community-content growth-stats");
@@ -611,6 +627,7 @@ function initializeGrowthPage(view){
     root.append(settings,status);
   }
   function showEntry(){
+    if(modal.open)modal.close();
     root.replaceChildren();
     const join=fanButton("無料ファンになる",()=>form("join"),"primary");
     const login=fanButton("登録済みの方はこちら",()=>form("login"),"growth-text-button");
