@@ -338,11 +338,16 @@ async function growthFlow(){
     check("growth verified referral counts",mine.v.stats.fans===1&&mine.v.stats.visits===1&&mine.v.stats.units===0);
     const duplicate=await join("a@example.test",b.v.id,false);
     check("growth duplicate and self-attribution prevented",duplicate.v.id===a.v.id&&db.sql.prepare("SELECT referred_by FROM growth_members WHERE id=?").get(a.v.id).referred_by===null);
-    let publicPage=await (await run("/f/"+a.v.id)).text();
+    const redirect=await run("/f/"+a.v.id);
+    check("growth referral redirects to existing project",redirect.status===302&&new URL(redirect.headers.get("Location")).pathname==="/artists/fixture/fixture");
+    const dest=new URL(redirect.headers.get("Location"));
+    const target=dest.pathname+dest.search;
+    let publicPage=await (await run(target)).text();
+    check("growth embedded in existing project",publicPage.includes("growth-inline")&&publicPage.includes("id=\"growth-account\"")&&publicPage.includes("id=\"open-reserve\""));
     check("growth public page hides email and private stats",!publicPage.includes("a@example.test")&&!publicPage.includes("この紹介から生まれた新しいファン"));
     check("growth unapproved audio hidden",!publicPage.includes("<audio"));
     await call(path,{action:"settings",weekly:true,publicStats:true},200,a.cookie);
-    publicPage=await (await run("/f/"+a.v.id)).text();
+    publicPage=await (await run(target)).text();
     check("growth opt-in aggregate social sharing",publicPage.includes("新しいファン：1人")&&!publicPage.includes("b@example.test"));
     const qr=await run("/f/"+a.v.id+"/card.svg");
     check("growth local QR card",(qr.headers.get("Content-Type")||"").includes("image/svg+xml")&&(await qr.text()).includes("<path"));

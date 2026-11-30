@@ -375,7 +375,8 @@ function fanAttribution(view){
   return result;
 }
 function initializeFanPanel(view,campaignData){
-  if(campaignData.campaign.demo||view.querySelector("#fan-community"))return;
+  if(campaignData.campaign.demo||view.querySelector("#fan-extras"))return;
+  const integrated=view.querySelector("[data-growth]");
   const attribution=fanAttribution(view);
   const q=new URLSearchParams({artist:view.dataset.artist,project:view.dataset.project});
   const endpoint="/api/fans?"+q;
@@ -383,15 +384,16 @@ function initializeFanPanel(view,campaignData){
     const response=await fetch(endpoint,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:undefined);
     const result=await response.json();if(!response.ok)throw Error(result.error||"通信に失敗しました。");return result;
   }
-  api({action:"visit",...attribution}).catch(()=>{});
-  const panel=fanElement("section",null,"fan-community");panel.id="fan-community";
-  panel.append(fanElement("h2","ファンの皆さまと、一緒に。"));
+  if(!integrated)api({action:"visit",...attribution}).catch(()=>{});
+  const panel=fanElement("section",null,"fan-community");panel.id=integrated?"fan-extras":"fan-community";
+  panel.append(fanElement("h2",integrated?"活動報告・応援メッセージ":"ファンの皆さまと、一緒に。"));
   const actions=fanElement("div",null,"fan-community-actions");
   const live=fanElement("p");live.setAttribute("role","status");
   const content=fanElement("div",null,"fan-community-content");
   panel.append(actions,live,content);
   const anchor=view.querySelector(".izumi-landing-booking")||view.querySelector(".izumi-order")||view.querySelector(".reservation-card");
-  if(anchor&&anchor.closest(".izumi-hero"))anchor.closest(".izumi-hero").after(panel);
+  if(integrated)integrated.after(panel);
+  else if(anchor&&anchor.closest(".izumi-hero"))anchor.closest(".izumi-hero").after(panel);
   else if(anchor&&anchor.parentElement?.classList.contains("project-layout"))anchor.parentElement.after(panel);
   else if(anchor)anchor.after(panel);
   else view.append(panel);
@@ -441,11 +443,11 @@ function initializeFanPanel(view,campaignData){
     dialog.showModal();
   }
   if(campaignData.accepting)actions.append(fanButton("気になる・締切通知",()=>showForm("favorite")));
-  actions.append(growthQuickShare(view),growthLink(view));
+  if(!integrated)actions.append(growthQuickShare(view),growthLink(view));
   actions.append(fanButton(campaignData.campaign.artist+"をフォロー",()=>showForm("follow")),fanButton("予約者の応援メッセージ",()=>showForm("message")));
   function render(result){
     content.replaceChildren();
-    if(result.audio){
+    if(result.audio&&!integrated){
       const article=fanElement("article",null,"fan-community-card");article.append(fanElement("h3","楽曲試聴"),fanElement("p",result.audio.title));
       const audio=document.createElement("audio");audio.controls=true;audio.preload="none";audio.src=result.audio.url;article.append(audio);content.append(article);
     }
@@ -496,7 +498,8 @@ function addFanMessageAfterBooking(view,result,artist){
 
 
 function growthMusicUrl(view){
-  return new URL("/fan/music/"+encodeURIComponent(view.dataset.artist)+"/"+encodeURIComponent(view.dataset.project),location.origin);
+  const path=view.dataset.sharePath||"/artists/"+encodeURIComponent(view.dataset.artist)+"/"+encodeURIComponent(view.dataset.project);
+  const url=new URL(path,location.origin);if(url.origin!==location.origin)throw Error("invalid share path");url.hash="fan-community";return url;
 }
 function growthQuickShare(view){
   const group=fanElement("div",null,"fan-community-actions"),status=fanElement("p");
@@ -540,15 +543,14 @@ function growthQuickShare(view){
 }
 function growthLink(view){
   const a=fanElement("a","無料ファン登録・紹介成果を見る","secondary");
-  a.href="/fan/music/"+encodeURIComponent(view.dataset.artist)+"/"+encodeURIComponent(view.dataset.project);
+  const url=growthMusicUrl(view);url.hash="fan-account";
   const attribution=fanAttribution(view);
-  if(attribution?.source?.startsWith("fan-"))a.href+="?ref="+encodeURIComponent(attribution.source.slice(4));
+  if(attribution?.source?.startsWith("fan-"))url.searchParams.set("ref",attribution.source.slice(4));a.href=url.href;
   return a;
 }
 function initializeGrowthPage(view){
   const root=$("growth-account"),q=new URLSearchParams({artist:view.dataset.artist,project:view.dataset.project}),endpoint="/api/growth?"+q;
-  const tagged=new URL(location.href).searchParams.get("ref");
-  const ref=/^[a-f0-9]{32}$/.test(view.dataset.ref||tagged||"")?(view.dataset.ref||tagged):"";
+  const ref=/^[a-f0-9]{32}$/.test(view.dataset.ref||"")?view.dataset.ref:"";
   const audio=view.querySelector(".growth-player audio"),player=view.querySelector(".growth-player-ui");
   if(audio&&player){
     const play=player.querySelector(".growth-play"),path=play.querySelector("path"),progress=player.querySelector("progress"),time=player.querySelector(".growth-time"),notice=view.querySelector(".growth-audio-status");

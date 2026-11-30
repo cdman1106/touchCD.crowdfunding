@@ -10,7 +10,7 @@ async function ensureGrowth(db){
 const growthRef = x=>typeof x==="string"&&/^[a-f0-9]{32}$/.test(x)?x:"";
 const growthId = ()=>crypto.randomUUID().replaceAll("-","");
 const growthURL = id=>fanOrigin+"/f/"+id;
-const growthPath = c=>"/fan/music/"+c.artistSlug+"/"+c.slug;
+const growthPath = c=>releasePath(c);
 const growthDash = c=>growthPath(c)+"#fan-account";
 async function growthRefMember(db,c,id,email=""){
   if(!growthRef(id))return null;
@@ -125,22 +125,39 @@ function growthCardSvg(c,m,stats){
   for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))squares+="M"+(offset+x*cell)+" "+(top+y*cell)+"h"+cell+"v"+cell+"h-"+cell+"z";
   return '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="720" viewBox="0 0 900 720"><rect width="900" height="720" rx="24" fill="#17151b"/><text x="60" y="76" fill="#dfbb82" font-size="30" font-family="sans-serif">touchCD MUSIC DISCOVERY</text><text x="60" y="145" fill="#fff" font-size="46" font-family="sans-serif">'+escaped(c.artist.slice(0,18))+'</text><text x="60" y="200" fill="#fff" font-size="30" font-family="sans-serif">'+escaped(c.title.slice(0,32))+'</text><rect x="'+(offset-32)+'" y="'+(top-32)+'" width="'+(n*cell+64)+'" height="'+(n*cell+64)+'" fill="#fff" rx="4"/><path fill="#000" d="'+squares+'"/><text x="530" y="320" fill="#fff" font-size="28" font-family="sans-serif">音楽を聴いてみる</text><text x="530" y="372" fill="#dfbb82" font-size="26" font-family="sans-serif">無料・購入不要</text>'+(stats?'<text x="530" y="440" fill="#fff" font-size="25" font-family="sans-serif">紹介ファン '+stats.fans+' 人</text>':'')+'<text x="60" y="665" fill="#fff" font-size="22" font-family="sans-serif">QRコードから音楽紹介ページへ</text></svg>';
 }
-async function growthPage(request,env,c,m=null){
+function growthRedirect(request,c,ref=""){
+  const url=new URL(releasePath(c),request.url),incoming=new URL(request.url);
+  for(const key of ["utm_source","utm_medium","utm_campaign","utm_content"])if(incoming.searchParams.has(key))url.searchParams.set(key,incoming.searchParams.get(key));
+  if(ref){url.searchParams.set("ref",ref);url.searchParams.set("utm_source","fan-"+ref);url.searchParams.set("utm_medium","referral");}
+  url.hash="fan-community";
+  return new Response(null,{status:302,headers:{Location:url.href,"Cache-Control":"no-store"}});
+}
+async function growthPage(request,env,c){
   if(!c?.managed||c.visibility!=="listed")return assetResponse(request,"/",notFound(request),404);
-  const db=env.DB;await ensureGrowth(db);
-  const f=await fanPublic(db,c),ref=m?.id||"",stats=m?.public_stats?await growthStats(db,m):null;
-  const reserve=releasePath(c)+(ref?"?utm_source=fan-"+ref+"&utm_medium=referral":"");
+  const requested=new URL(request.url).searchParams.get("ref");
+  await ensureGrowth(env.DB);
+  const member=await growthRefMember(env.DB,c,requested);
+  return growthRedirect(request,c,member?.id||"");
+}
+async function growthExistingPage(request,env,c,html){
+  if(!c?.managed||c.visibility!=="listed"||!env.DB)return html.replace("<!--growth-inline-->","");
+  try{
+    const db=env.DB;await ensureGrowth(db);
+    const query=new URL(request.url).searchParams;
+    const source=query.get("utm_source")||"";
+    const requested=query.get("ref")||(source.startsWith("fan-")?source.slice(4):"");
+    const member=await growthRefMember(db,c,requested);
+    const f=await fanPublic(db,c),ref=member?.id||"",stats=member?.public_stats?await growthStats(db,member):null;
   const audio=f.audio?'<section class="growth-player" aria-label="楽曲試聴"><div class="growth-player-fallback"><span class="growth-eyebrow">無料試聴</span><h2>'+escaped(f.audio.title)+'</h2></div><audio controls preload="none" aria-label="'+escaped(f.audio.title)+'" src="'+escaped(f.audio.url)+'"></audio><div class="growth-player-ui" hidden><button type="button" class="growth-play" aria-label="試聴を再生"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16l13-8z"/></svg></button><div class="growth-track"><small>無料試聴</small><strong>'+escaped(f.audio.title.replace(/（30秒試聴）$/,""))+'</strong><div class="growth-trackline"><progress value="0" max="1" aria-label="再生位置"></progress><span class="growth-time">--:--</span></div></div></div><p class="growth-audio-status" role="status"></p></section>':'<section class="growth-player"><p>現在公開中の試聴音源はありません。</p></section>';
-  const posts=f.posts.slice(0,5).map(p=>'<article class="fan-community-entry"><h3>'+escaped(p.title)+'</h3><p>'+escaped(p.body)+'</p></article>').join("");
-  const body='<main class="shell project-page growth-page" data-growth data-artist="'+escaped(c.artistSlug)+'" data-project="'+escaped(c.slug)+'" data-ref="'+escaped(ref)+'"><section class="growth-hero"><img class="growth-cover" src="'+escaped(c.image||"/low-frequency.webp")+'" alt="'+escaped(c.title)+'"><div class="growth-heading"><p class="growth-eyebrow">MUSIC DISCOVERY</p><h1>'+escaped(c.title)+'</h1><p class="growth-artist">'+escaped(c.artist)+'</p></div>'+audio+'<div id="growth-share"><h2>好きな音楽を友人に届ける</h2><p class="growth-muted">登録不要。聴いてほしい人に送るだけ。</p></div>'+(stats?'<p class="growth-muted">この紹介から生まれた新しいファン：'+stats.fans+'人</p>':'')+'</section><section class="growth-section growth-join" id="fan-account"><div class="growth-joinicon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg></div><div class="growth-jointext"><h2>'+escaped(c.artist)+'を応援する</h2><p class="growth-muted">無料でファン登録。紹介した成果や活動報告を確認できます。購入義務はありません。</p><div id="growth-account"><p>読み込み中…</p></div></div></section>'+(posts?'<section class="growth-section"><h2>活動報告</h2>'+posts+'</section>':'')+'<a class="growth-section growth-product" href="'+escaped(reserve)+'"><div><strong>touchCDの作品・予約について</strong><p class="growth-muted">商品予約は別の手続きです。</p></div><span class="growth-arrow" aria-hidden="true">›</span></a><dialog class="growth-dialog" id="growth-dialog" aria-labelledby="growth-form-heading"><div id="growth-form"></div></dialog></main>';
-  const html=shell(request,body,{title:c.artist+"｜音楽の輪を広げよう｜touchCD",description:"音楽を無料で楽しみ、好きなアーティストを応援する。購入予約は別手続きです。",image:c.image||"/low-frequency.webp",cta:"作品を見る",ctaUrl:reserve});
-  return assetResponse(request,"/",html);
+    const block='<div class="growth-inline growth-theme" id="fan-community" data-growth data-artist="'+escaped(c.artistSlug)+'" data-project="'+escaped(c.slug)+'" data-share-path="'+escaped(releasePath(c))+'" data-ref="'+escaped(ref)+'"><section class="growth-hero"><div class="growth-heading"><p class="growth-eyebrow">MUSIC &amp; SHARE</p><h2>まずは音楽を聴いてみる</h2></div>'+audio+'<div id="growth-share"><h2>好きな音楽を友人に届ける</h2><p class="growth-muted">登録不要。聴いてほしい人に送るだけ。</p></div>'+(stats?'<p class="growth-muted">この紹介から生まれた新しいファン：'+stats.fans+'人</p>':'')+'</section><section class="growth-section growth-join" id="fan-account"><div class="growth-joinicon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg></div><div class="growth-jointext"><h2>'+escaped(c.artist)+'を応援する</h2><p class="growth-muted">無料でファン登録。紹介した成果や活動報告を確認できます。購入義務はありません。</p><div id="growth-account"><p>読み込み中…</p></div></div></section><dialog class="growth-dialog" id="growth-dialog" aria-labelledby="growth-form-heading"><div id="growth-form"></div></dialog></div>';
+    return html.replace("<!--growth-inline-->",block);
+  }catch(error){console.error("Music community unavailable",error?.name);return html.replace("<!--growth-inline-->","");}
 }
 async function growthRefRoute(request,env,id,card){
   if(!["GET","HEAD"].includes(request.method))return json({error:"操作できません。"},405);
   const result=await growthCampaignForRef(env,id);
   if(!result)return assetResponse(request,"/",notFound(request),404);
-  if(!card)return growthPage(request,env,result.c,result.m);
+  if(!card)return growthRedirect(request,result.c,result.m.id);
   const stats=result.m.public_stats?await growthStats(env.DB,result.m):null;
   return new Response(request.method==="HEAD"?null:growthCardSvg(result.c,result.m,stats),{headers:{"Content-Type":"image/svg+xml; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox","Referrer-Policy":"no-referrer"}});
 }

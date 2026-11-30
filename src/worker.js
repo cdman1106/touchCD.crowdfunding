@@ -397,7 +397,8 @@ async function handleRequest(request, env) {
     if (pathname === "/pickup-example") return assetResponse(request, "/", pickupExample(request));
     if (["/preview/izumi-wada", "/works/izumi-wada"].includes(pathname)) {
       const campaign = await findCampaign(env, { id: izumiCampaignId });
-      return assetResponse(request, "/", izumiWadaPreview(request, campaign ? await publicData(env, campaign) : null));
+      const html=izumiWadaPreview(request,campaign?await publicData(env,campaign):null);
+      return assetResponse(request,"/",pathname==="/works/izumi-wada"?await growthExistingPage(request,env,campaign,html):html.replace("<!--growth-inline-->",""));
     }
     if (["/preview/izumi-wada/artist", "/works/izumi-wada/artist"].includes(pathname)) return assetResponse(request, "/", izumiStoryPage(request, "artist"));
     if (["/preview/izumi-wada/making", "/works/izumi-wada/making"].includes(pathname)) return assetResponse(request, "/", izumiStoryPage(request, "making"));
@@ -416,7 +417,10 @@ async function handleRequest(request, env) {
     if (route) {
       if (route.project) {
         const project = await findCampaign(env, route);
-        if (project) return assetResponse(request, "/", isIzumiCampaign(project) ? izumiWadaPreview(request, await publicData(env, project)) : projectPage(request, await publicData(env, project)));
+        if(project){
+          const data=await publicData(env,project),html=isIzumiCampaign(project)?izumiWadaPreview(request,data):projectPage(request,data);
+          return assetResponse(request,"/",await growthExistingPage(request,env,project,html));
+        }
       } else {
         const rows = await catalog(env, route.artist);
         if (rows.length) return assetResponse(request, "/", artistPage(request, await Promise.all(rows.map((p) => publicData(env, p)))));
