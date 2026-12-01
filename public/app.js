@@ -144,7 +144,7 @@ function initializeBooking() {
     delivery.hidden = data.campaign.shippingFee == null;
     delivery.disabled = delivery.hidden;
     if (!delivery.hidden) set("shipping-option", `自宅配送（送料 ${money(data.campaign.shippingFee)}／注文）`);
-    if(data.guideAfterClose)set("pickup-option","2月24日のライブ会場受取（送料なし・ライブ代別）");
+    if(data.guideAfterClose)set("pickup-option","事前支払い・2月24日のライブ会場受取（送料なし・ライブ代別）");
     updateTotal();
     dialog.showModal();
     funnelTrack(view,"reserve_open");
@@ -263,7 +263,7 @@ function initializeBooking() {
         const result = await api("reservations", { ...reservation, verificationId, code, attribution: fanAttribution(view) });
         if (current !== round || !dialog.open) return;
         set("success-text", "メール認証が完了し、無料予約を受け付けました。条件を満たしたら同じアドレスへお支払いをご案内します。" + (result.confirmationSent ? "予約完了メールを送信しました。" : "予約は成立していますが、完了メールを送信できませんでした。"));
-        set("booking-reference", `予約番号 ${result.id.slice(0, 8).toUpperCase()} ／ ${reservation.fulfillment === "shipping" ? "自宅配送" : "会場受取"}（番号を覚える必要はありません）`);
+        set("booking-reference", `予約番号 ${result.id.slice(0, 8).toUpperCase()} ／ ${reservation.fulfillment === "shipping" ? "自宅配送" : "会場受取"}（番号を覚える必要はありません）${reservation.fulfillment === "shipping" ? "" : "。商品代金は事前支払いです。会場でのお支払いはできません。"}`);
         $("cancel-after-booking").hidden = false;
         try { addFanMessageAfterBooking(view,result,data.campaign.artist); } catch {}
         loadCampaign().catch(() => {});
