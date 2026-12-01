@@ -6,6 +6,11 @@ if (location.pathname === "/") {
 }
 const $ = (id) => document.getElementById(id);
 const set = (id, text) => { $(id).textContent = text; };
+function reservationPeriodPercent(start,deadline,now=Date.now()){
+  const a=Date.parse(start),b=Date.parse(deadline);
+  if(!Number.isFinite(a)||!Number.isFinite(b)||!Number.isFinite(now)||b<=a)return null;
+  return Math.max(0,Math.min(100,100*(now-a)/(b-a)));
+}
 function reservationTimeRemaining(deadline,now=Date.now()){
   const end=Date.parse(deadline),remaining=end-now;
   if(!Number.isFinite(end))return {value:"—",unit:"",label:"締切未定"};
@@ -51,6 +56,12 @@ function initializeBooking() {
     const deadline=data.campaign.deadline;
     const time=!data.accepting&&Date.parse(deadline)>Date.now()?{value:"停止中",unit:"",label:"予約受付"}:reservationTimeRemaining(deadline);
     set("izumi-countdown-value",time.value);set("izumi-countdown-unit",time.unit);set("izumi-countdown-label",time.label);
+    const period=$("izumi-period-progress");
+    if(period){
+      const elapsed=reservationPeriodPercent(period.dataset.start,deadline);
+      period.hidden=elapsed===null;period.value=elapsed??0;
+      set("izumi-period-percent",elapsed===null?"—":Math.floor(elapsed)+"%");
+    }
     const el=$("izumi-reservation-deadline"),parsed=Date.parse(deadline);
     if(el&&Number.isFinite(parsed)&&el.dateTime!==deadline){
       el.dateTime=deadline;

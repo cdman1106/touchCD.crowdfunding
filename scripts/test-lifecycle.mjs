@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 
 const src=await readFile(new URL("../dist/server/index.js",import.meta.url),"utf8");
-const makeWorker=new Function("fetch",src.replace("export default {","const testedWorker = {")+"\nreturn {worker:testedWorker, runPaymentAutomation, runFanNotices, runGrowthWeekly, decideCampaign, findCampaign, publicData, reservationTimeRemaining, paymentGuideWindowOpen, automateGuidesAndReminders, issueStripeGuide};");
+const makeWorker=new Function("fetch",src.replace("export default {","const testedWorker = {")+"\nreturn {worker:testedWorker, runPaymentAutomation, runFanNotices, runGrowthWeekly, decideCampaign, findCampaign, publicData, reservationTimeRemaining, reservationPeriodPercent, paymentGuideWindowOpen, automateGuidesAndReminders, issueStripeGuide};");
 const origin="https://touchcd-crowdfunding.com";
 const secret="fixture-only-signing-secret-not-a-real-key";
 const tests=[];
@@ -362,6 +362,10 @@ async function growthFlow(){
     check("Izumi payment guidance blocked before cutoff even when goal exceeded",!payPolicy.paymentGuideWindowOpen(izumiCampaign,close-1)&&payPolicy.paymentGuideWindowOpen(izumiCampaign,close));
     check("other campaigns keep existing guide timing",payPolicy.paymentGuideWindowOpen({id:"fixture",closesAt:close},close-1));
     check("Izumi unlimited goal label",izumi.includes("受付上限なし")&&izumi.includes("個は上限ではありません"));
+    const periodFn=makeWorker(()=>{throw Error("unexpected fetch")}).reservationPeriodPercent;
+    const launch="2026-11-28T00:00:00+09:00",begin=Date.parse(launch);
+    check("Izumi elapsed progress bar visible",izumi.includes('id="izumi-period-progress"')&&izumi.includes('data-start="'+launch+'"')&&izumi.includes('id="izumi-period-percent"'));
+    check("period progress start midpoint cutoff and invalid bounds",periodFn(launch,end,begin-1)===0&&periodFn(launch,end,begin+(base-begin)/2)===50&&periodFn(launch,end,base+1)===100&&periodFn(end,launch,begin)===null&&periodFn("invalid",end,base)===null);
     check("Izumi single reservation progress and no duplicated price panel",(izumi.match(/id=\"reservation-count\"/g)||[]).length===1&&!izumi.includes("class=\"izumi-reservation-price\""));
     check("growth public page hides email and private stats",!publicPage.includes("a@example.test")&&!publicPage.includes("この紹介から生まれた新しいファン"));
     check("growth unapproved audio hidden",!publicPage.includes("<audio"));

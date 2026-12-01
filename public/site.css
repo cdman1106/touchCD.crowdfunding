@@ -594,3 +594,21 @@ body:has(.fan-home) .header-cta{border-radius:24px;border-color:#be2448;padding:
 .izumi-countdown .izumi-summary-count strong{max-width:100%;overflow-wrap:anywhere;white-space:normal}.izumi-countdown .izumi-summary-count{min-height:clamp(34px,10vw,51px)}
 
 .izumi-progress-unlimited{font-size:12px;color:#e4d6df;text-align:center;margin:8px 0 0;line-height:1.6}.izumi-progress-line{gap:8px}.izumi-progress-line span{min-width:0}.izumi-progress-line strong{flex:none}
+
+/* Two distinct progress bars: achievement and calendar time. */
+.izumi-page .izumi-booking-progress{max-width:900px;padding:18px 20px}
+.izumi-booking-progress .izumi-progress-block{margin:0;padding:14px 16px;border:1px solid #68455b;border-radius:10px;background:#2b202b}
+.izumi-booking-progress .izumi-progress-block+.izumi-progress-block{margin-top:12px;background:#352433}
+.izumi-bar-head,.izumi-bar-numbers{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.izumi-bar-head{margin-bottom:4px}
+.izumi-bar-tag{font-size:11px;color:#ffc4d3;border:1px solid #805065;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.izumi-booking-progress .izumi-bar-numbers .izumi-summary-count{justify-content:flex-start;margin:3px 0 8px;gap:4px}
+.izumi-bar-target{font-size:14px;font-weight:700;color:#e4d6df;white-space:nowrap}
+.izumi-booking-progress .izumi-progress-block progress{height:12px;margin:7px 0 10px}
+.izumi-booking-progress #izumi-period-progress::-webkit-progress-value{background:#b78aab}
+.izumi-booking-progress #izumi-period-progress::-moz-progress-bar{background:#b78aab}
+.izumi-booking-progress .izumi-countdown .izumi-progress-line strong{color:#e8c4e1}
+.izumi-period-dates{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;color:#e4d6df;font-size:11px}
+.izumi-period-dates time{font-variant-numeric:tabular-nums}
+.izumi-booking-progress .izumi-progress-block [hidden]{display:none!important}
+@media(max-width:740px){.izumi-page .izumi-booking-progress{padding:14px 11px}.izumi-booking-progress .izumi-progress-block{padding:12px}.izumi-period-dates{font-size:10px}.izumi-booking-progress .izumi-summary-count strong{font-size:clamp(28px,9vw,40px)}}
