@@ -1,18 +1,18 @@
 <dialog id="booking-dialog" aria-labelledby="booking-title">
-  <div class="dialog-head"><h2 id="booking-title">無料で予約する</h2><button type="button" class="close" aria-label="閉じる" id="close-reserve">×</button></div>
+  <div class="dialog-head"><h2 id="booking-title">無料予約：入力 → メール認証</h2><button type="button" class="close" aria-label="閉じる" id="close-reserve">×</button></div>
   <p class="dialog-note" id="form-intro"></p>
   <form id="booking-form">
-    <label class="customer-field">お名前<input type="text" name="name" autocomplete="name" maxlength="80" required></label>
-    <label class="customer-field preview-field">メールアドレス<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+    <label class="customer-field">お名前（必須）<input type="text" name="name" autocomplete="name" maxlength="80" required></label>
+    <label class="customer-field preview-field">メールアドレス（必須）<input type="email" name="email" autocomplete="email" maxlength="254" required></label>
     <label>希望個数<select name="quantity" id="quantity" required></select></label>
     <fieldset id="fulfillment-field" hidden disabled>
       <legend>受取方法</legend>
-      <label><input type="radio" name="fulfillment" value="pickup" checked> 会場受取</label>
+      <label><input type="radio" name="fulfillment" value="pickup" checked> <span id="pickup-option">会場受取（送料なし）</span></label>
       <label><input type="radio" name="fulfillment" value="shipping"> <span id="shipping-option"></span></label>
     </fieldset>
-    <p id="shipping-later-note" class="dialog-note" hidden>配送先の郵便番号・住所は、後日メールでご案内するStripe決済画面に入力してください。今は不要です。</p>
+    <p id="shipping-later-note" class="dialog-note" hidden>配送先は後日のお支払い画面に入力します。</p>
     <fieldset id="shipping-address" hidden disabled>
-      <legend>お届け先（自宅配送の場合のみ必須）</legend>
+      <legend>お届け先（自宅配送の場合のみ必須）</legend><p id="shipping-address-note" class="dialog-note" hidden>商品の発送に必要なため、無料予約時に配送先を入力してください。</p>
       <p id="shipping-preview-note" class="dialog-note" hidden>サンプルでは住所の入力は不要です。</p>
       <div id="shipping-address-fields">
         <label>郵便番号<input name="postalCode" type="text" inputmode="numeric" autocomplete="shipping postal-code" placeholder="123-4567" maxlength="8" pattern="[0-9]{3}-?[0-9]{4}" required></label>

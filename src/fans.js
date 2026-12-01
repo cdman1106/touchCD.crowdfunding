@@ -2,7 +2,7 @@ const fanSchema = ["CREATE TABLE IF NOT EXISTS fan_visits (campaign_id TEXT NOT 
 
 fanSchema.push("CREATE TABLE IF NOT EXISTS fan_audio_files (campaign_id TEXT PRIMARY KEY, base64 TEXT NOT NULL)");
 fanSchema.push("CREATE TABLE IF NOT EXISTS fan_funnel_events (campaign_id TEXT NOT NULL, visitor TEXT NOT NULL, event TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(campaign_id,visitor,event))");
-const funnelEvents = new Set(["page_view","page_top","page_product","page_experience","page_artist","page_making","page_payment","page_delivery","page_live","page_faq","page_reserve","audio_play","reserve_link","scroll_half","stay_30s","reserve_open","form_start","form_invalid","form_submit","code_sent","send_error","verify_attempt","verify_error","reserve_close"]);
+const funnelEvents = new Set(["page_view","page_top","page_product","page_experience","page_artist","page_making","page_payment","page_delivery","page_live","page_faq","page_reserve","audio_play","reserve_link","scroll_half","stay_30s","reserve_open","form_start","form_invalid","form_submit","code_sent","send_error","verify_attempt","verify_error","reserve_close","invalid_name","invalid_email","invalid_quantity","invalid_fulfillment","invalid_postalCode","invalid_shippingAddress","invalid_consent","reason_contents","reason_price","reason_how","reason_timing","reason_form","reason_later","reason_other"]);
 async function recordFunnel(db,c,visitor,event){if(!uuidLike(visitor))return;await db.prepare("INSERT OR IGNORE INTO fan_funnel_events VALUES (?,?,?,?)").bind(c.id,visitor,event,Date.now()).run();}
 const fanReady = new WeakSet();
 async function ensureFanFeatures(db) {
@@ -42,7 +42,7 @@ async function fanApi(request,env,c) {
   const b=await readBody(request),a=b?.action,now=Date.now();
   if(a==="funnel"){
     if(!uuidLike(b.visitor)||!funnelEvents.has(b.event))return json({error:"無効なイベント"},400);
-    await recordFunnel(db,c,b.visitor,b.event);return json({ok:true});
+    if(b.event.startsWith("reason_")){await db.prepare("INSERT OR IGNORE INTO fan_funnel_events SELECT ?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM fan_funnel_events WHERE campaign_id=? AND visitor=? AND event LIKE 'reason_%')").bind(c.id,b.visitor,b.event,now,c.id,b.visitor).run();}else await recordFunnel(db,c,b.visitor,b.event);return json({ok:true});
   }
   if(a==="visit"){
     if(!uuidLike(b.visitor))return json({error:"無効な識別子"},400);

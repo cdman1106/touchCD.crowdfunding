@@ -106,6 +106,7 @@ function initializeBooking() {
     address.disabled = !showAddress;
     shippingFields.hidden = !showAddress;
     $("shipping-preview-note").hidden = !data.campaign.demo;
+    if($("shipping-address-note"))$("shipping-address-note").hidden=!showAddress;
     set("form-total", `今のお支払い 0円 ／ 後日のお支払い予定 ${money(data.campaign.price * Number(quantity.value) + fee)}（税込${shipping ? `・送料${money(fee)}込み` : ""}）`);
   }
 
@@ -137,12 +138,13 @@ function initializeBooking() {
       field.hidden = hidden;
       field.querySelector("input").disabled = hidden;
     });
-    set("form-intro", data.campaign.demo ? "確認版では、入力したメールアドレスをサーバーに送りません。認証コードは次の画面に表示されます。" : "今お支払いいただく金額は0円です。後日、Stripeでお支払い方法を選べます。");
+    set("form-intro", data.campaign.demo ? "確認版では、入力したメールアドレスをサーバーに送りません。認証コードは次の画面に表示されます。" : "ステップ1／2：お名前・メール・個数・受取方法を入力してください。今は0円。カード情報の入力は不要です。");
     $("resend-code").hidden = data.campaign.demo;
     set("submit-reserve", data.campaign.demo ? "確認コードを表示する" : "認証コードを受け取る");
     delivery.hidden = data.campaign.shippingFee == null;
     delivery.disabled = delivery.hidden;
-    if (!delivery.hidden) set("shipping-option", `自宅配送（送料 ${money(data.campaign.shippingFee)}）`);
+    if (!delivery.hidden) set("shipping-option", `自宅配送（送料 ${money(data.campaign.shippingFee)}／注文）`);
+    if(data.guideAfterClose)set("pickup-option","2月24日のライブ会場受取（送料なし・ライブ代別）");
     updateTotal();
     dialog.showModal();
     funnelTrack(view,"reserve_open");
@@ -217,7 +219,7 @@ function initializeBooking() {
       verification.reset();
       set("verification-error", "");
       set("verification-note", data.campaign.demo ? `確認版のサンプルコードは ${demoCode} です。` :
-        `${reservation.email} に6桁の認証コードを送りました。有効期限は10分です。`);
+        `ステップ2／2：${reservation.email} に送信した6桁のコードを入力すると予約完了です（有効期限10分）。届かない場合は迷惑メールフォルダをご確認ください。`);
       verification.elements.code.focus();
     } catch (error) {
       funnelTrack(view,"send_error");
@@ -228,7 +230,7 @@ function initializeBooking() {
   }
 
   form.addEventListener("input",()=>funnelTrack(view,"form_start"));
-  form.addEventListener("invalid",()=>funnelTrack(view,"form_invalid"),true);
+  form.addEventListener("invalid",e=>{funnelTrack(view,"form_invalid");const n=e.target.name;if(["name","email","quantity","fulfillment","postalCode","shippingAddress","consent"].includes(n))funnelTrack(view,"invalid_"+n);},true);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     funnelTrack(view,"form_submit");
@@ -714,3 +716,14 @@ if(/^\/works\/izumi-wada(?:\/|$)/.test(location.pathname)){
   addEventListener("scroll",scroll,{passive:true});
   setTimeout(()=>{if(document.visibilityState==="visible")funnelTrack(v,"stay_30s");},30000);
 }
+
+const reasonRoot=document.querySelector("[data-funnel-feedback]");
+if(reasonRoot){reasonRoot.addEventListener("click",async e=>{
+  const btn=e.target.closest("button[data-reason]");if(!btn)return;
+  const v=document.querySelector("[data-project]");if(!v)return;
+  const buttons=Array.from(reasonRoot.querySelectorAll("button"));buttons.forEach(b=>b.disabled=true);
+  try{const attribution=fanAttribution(v),q=new URLSearchParams({artist:v.dataset.artist,project:v.dataset.project});
+    const r=await fetch("/api/fans?"+q,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"funnel",visitor:attribution.visitor,event:btn.dataset.reason})});
+    if(!r.ok)throw Error("feedback");set("reservation-feedback-result","ご協力ありがとうございます。回答を受け付けました。");
+  }catch{buttons.forEach(b=>b.disabled=false);set("reservation-feedback-result","送信できませんでした。もう一度お試しください。");}
+});}

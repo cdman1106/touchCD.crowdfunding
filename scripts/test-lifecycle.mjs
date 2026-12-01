@@ -236,10 +236,12 @@ async function fanFlow(){
     check("ファン機能の他Origin拒否",(await run("/api/fans"+q,{action:"visit"},undefined,false,{Origin:"https://other.example"})).status===403);
     const visit={action:"visit",visitor:crypto.randomUUID(),source:"line",medium:"referral"};
     await fan(visit);await fan(visit);
+    const funnel={action:"funnel",visitor:visit.visitor,event:"page_view"};await fan(funnel);await fan(funnel);await fan({...funnel,event:"reserve_open"});await fan({...funnel,event:"reason_price"});await fan({...funnel,event:"reason_contents"});await fan({...funnel,event:"invalid_email"});await fan({...funnel,event:"unapproved_event"},400);
     const {verificationId}=await call("/api/verify-email"+q,{email:"buyer@example.test"});
-    const reservation=await call("/api/reservations"+q,{name:"Fixture",email:"buyer@example.test",quantity:2,verificationId,code:otp(),price:3000,consent:true,fulfillment:"pickup",attribution:{source:"line",medium:"referral"}},201);
+    const reservation=await call("/api/reservations"+q,{name:"Fixture",email:"buyer@example.test",quantity:2,verificationId,code:otp(),price:3000,consent:true,fulfillment:"pickup",attribution:{source:"line",medium:"referral",visitor:visit.visitor}},201);
     let m=await manage(undefined);
     check("流入元の重複訪問除外と予約個数",m.visits[0].visits===1&&m.reserved[0].source==="line"&&m.reserved[0].reservations===1&&m.reserved[0].quantity===2);
+    const events=Object.fromEntries(m.funnel.map(x=>[x.event,x.sessions]));check("予約ファネル重複除外・完了記録・理由一択",events.page_view===1&&events.reserve_open===1&&events.reserve_complete===1&&events.reason_price===1&&!events.reason_contents&&events.invalid_email===1);
     const msg={action:"message",reservationId:reservation.id,token:reservation.fanToken,nickname:"Fixture fan",message:"応援しています",consent:true};
     await fan({...msg,token:"bad"},403);await fan(msg);
     check("未承認応援コメントは非公開",(await fan(undefined)).messages.length===0&&(await manage(undefined)).messages[0].status==="pending");

@@ -497,6 +497,10 @@ async function loadFanAdmin(projectId){
   section.append(fanAdminEl("p",total?"予約完了率 "+(100*completed/total).toFixed(1)+"% ／ 未完了 "+Math.max(0,total-completed)+"セッション":"導入後の閲覧データはまだありません。"),ft);
   const extra=[["reserve_link","予約欄へのリンク"],["audio_play","試聴"],["page_product","商品詳細"],["page_experience","利用方法"],["scroll_half","50%スクロール"],["stay_30s","30秒時点で表示中"],["form_start","入力開始"],["form_invalid","必須項目などの入力エラー"],["send_error","コード送信エラー"],["verify_error","認証エラー"],["reserve_close","完了前にフォームを閉じる"]];
   const list=fanAdminEl("ul");for(const [key,label] of extra)list.append(fanAdminEl("li",label+"："+(metrics.get(key)||0)+"セッション"));section.append(list,fanAdminEl("p","導入前の離脱は復元できません。同一セッション内の各イベントの集計であり、進行中・再試行も含みます。差は離脱確定数ではありません。入力内容・氏名・メール・住所・認証コードは記録しません。","field-note"));
+  section.append(fanAdminEl("h3","予約を迷っている理由（任意回答）"));
+  const reasonLabels=[["reason_contents","収録内容が不明"],["reason_price","価格・送料"],["reason_how","使い方"],["reason_timing","受取時期・方法"],["reason_form","予約手続き"],["reason_later","検討中"],["reason_other","その他"]];
+  const reasons=fanAdminEl("ul");for(const [key,label] of reasonLabels)reasons.append(fanAdminEl("li",label+"："+(metrics.get(key)||0)+"件"));section.append(reasons,fanAdminEl("p","任意回答者のみの集計です。全離脱者の理由とは限りません。","field-note"));
+  const fields=[["name","名前"],["email","メール"],["quantity","個数"],["fulfillment","受取方法"],["postalCode","郵便番号"],["shippingAddress","住所"],["consent","同意欄"]];const errors=fanAdminEl("ul");for(const [key,label] of fields)errors.append(fanAdminEl("li",label+"："+(metrics.get("invalid_"+key)||0)+"セッション"));section.append(fanAdminEl("h3","入力エラーの発生箇所"),errors);
   section.append(fanAdminEl("h3","流入元別の集客実績"));
   const table=document.createElement("table");const th=document.createElement("tr");
   ["流入元","種別","計測セッション","有効予約件数","予約個数"].forEach(t=>th.append(fanAdminEl("th",t)));table.append(th);
