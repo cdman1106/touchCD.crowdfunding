@@ -231,12 +231,16 @@ async function fanFlow(){
     const future=new Date(Date.now()+25*3600000).toISOString();
     db.sql.prepare("INSERT INTO artists(slug,name) VALUES('fixture','Fixture artist')").run();
     db.sql.prepare("INSERT INTO projects(id,artist_slug,slug,title,price,deadline,visibility,reservation_open) VALUES('fixture','fixture','fixture','Fixture',3000,?,'listed',1)").run(future);
+    const page=await run("/artists/fixture/fixture");const html=await page.text();check("新規作品共通テンプレートと作品別データ",page.status===200&&html.includes("Fixture artist")&&html.includes("事前支払い・会場受取")&&html.includes("data-track-funnel")&&html.includes("reservation-feedback")&&!html.includes("和田いづみ")&&!html.includes("2月24日"));
     const first=await fan(undefined);check("ファン機能の初期公開は空",!first.audio&&!first.poll&&first.posts.length===0&&first.messages.length===0);
     check("ファン管理の未認証アクセス拒否",(await run("/api/manage/fans?id=fixture")).status===401);
     check("ファン機能の他Origin拒否",(await run("/api/fans"+q,{action:"visit"},undefined,false,{Origin:"https://other.example"})).status===403);
     const visit={action:"visit",visitor:crypto.randomUUID(),source:"line",medium:"referral"};
     await fan(visit);await fan(visit);
     const funnel={action:"funnel",visitor:visit.visitor,event:"page_view"};await fan(funnel);await fan(funnel);await fan({...funnel,event:"reserve_open"});await fan({...funnel,event:"reason_price"});await fan({...funnel,event:"reason_contents"});await fan({...funnel,event:"invalid_email"});await fan({...funnel,event:"unapproved_event"},400);
+    db.sql.prepare("INSERT INTO projects(id,artist_slug,slug,title,price,deadline,visibility,reservation_open) VALUES('fixture-other','fixture','other','Other',4500,?,'listed',1)").run(future);
+    const other=await run("/artists/fixture/other");const otherHtml=await other.text();check("複数作品の価格と識別子を分離",other.status===200&&otherHtml.includes("¥4,500")&&otherHtml.includes('data-project="other"')&&!otherHtml.includes("¥3,000"));
+    const otherStats=await call("/api/manage/fans?id=fixture-other",undefined,200,"GET",true);check("作品別離脱データの混入防止",otherStats.funnel.length===0);
     const {verificationId}=await call("/api/verify-email"+q,{email:"buyer@example.test"});
     const reservation=await call("/api/reservations"+q,{name:"Fixture",email:"buyer@example.test",quantity:2,verificationId,code:otp(),price:3000,consent:true,fulfillment:"pickup",attribution:{source:"line",medium:"referral",visitor:visit.visitor}},201);
     let m=await manage(undefined);

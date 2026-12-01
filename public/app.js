@@ -144,7 +144,7 @@ function initializeBooking() {
     delivery.hidden = data.campaign.shippingFee == null;
     delivery.disabled = delivery.hidden;
     if (!delivery.hidden) set("shipping-option", `自宅配送（送料 ${money(data.campaign.shippingFee)}／注文）`);
-    if(data.guideAfterClose)set("pickup-option","事前支払い・2月24日のライブ会場受取（送料なし・ライブ代別）");
+    if(data.campaign.id==="izumi-wada-jazz-date")set("pickup-option","事前支払い・2月24日のライブ会場受取（送料なし・ライブ代別）");
     updateTotal();
     dialog.showModal();
     funnelTrack(view,"reserve_open");
@@ -694,8 +694,10 @@ if(growthView)initializeGrowthPage(growthView);
 const funnelSeen=new Set();
 function funnelTrack(view,event){
   try{
-    if(!/^\/works\/izumi-wada(?:\/|$)/.test(location.pathname))return;
-    const v=view?.dataset?.project?view:{dataset:{artist:"izumi-wada",project:"a-jazz-date-with-izumi"}};
+    const izumi=/^\/works\/izumi-wada(?:\/|$)/.test(location.pathname);
+    if(!izumi&&!document.querySelector("[data-track-funnel]"))return;
+    const v=view?.dataset?.project?view:izumi?{dataset:{artist:"izumi-wada",project:"a-jazz-date-with-izumi"}}:null;
+    if(!v?.dataset?.artist)return;
     const attribution=fanAttribution(v);
     if(!attribution?.visitor)return;
     const key=attribution.visitor+"|"+event;
@@ -705,13 +707,13 @@ function funnelTrack(view,event){
     fetch("/api/fans?"+q,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"funnel",visitor:attribution.visitor,event}),keepalive:true}).then(r=>{if(!r.ok)funnelSeen.delete(key);}).catch(()=>funnelSeen.delete(key));
   }catch{}
 }
-if(/^\/works\/izumi-wada(?:\/|$)/.test(location.pathname)){
+if(/^\/works\/izumi-wada(?:\/|$)/.test(location.pathname)||document.querySelector("[data-track-funnel]")){
   const v=document.querySelector("[data-project]")||growthView;
   funnelTrack(v,"page_view");
-  const page=location.pathname.replace(/\/$/,"").split("/")[3]||"top";
+  const page=document.querySelector("[data-track-funnel]")?"top":location.pathname.replace(/\/$/,"").split("/")[3]||"top";
   if(["top","product","experience","artist","making","payment","delivery","live","faq","reserve"].includes(page))funnelTrack(v,"page_"+page);
   document.querySelectorAll("audio").forEach(el=>el.addEventListener("play",()=>funnelTrack(v,"audio_play"),{once:true}));
-  document.addEventListener("click",e=>{if(e.target.closest('a[href="#izumi-order"],a[href$="#izumi-order"]'))funnelTrack(v,"reserve_link");});
+  document.addEventListener("click",e=>{if(e.target.closest('a[href="#izumi-order"],a[href$="#izumi-order"],a[href="#reserve"],a[href$="#reserve"]'))funnelTrack(v,"reserve_link");});
   const scroll=()=>{const max=document.documentElement.scrollHeight-innerHeight;if(max>0&&scrollY/max>=.5)funnelTrack(v,"scroll_half");};
   addEventListener("scroll",scroll,{passive:true});
   setTimeout(()=>{if(document.visibilityState==="visible")funnelTrack(v,"stay_30s");},30000);
