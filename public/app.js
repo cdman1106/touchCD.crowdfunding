@@ -5,7 +5,7 @@ if (location.pathname === "/") {
   if(target){const next=new URL(target,location.origin);next.search=location.search;location.replace(next.href);}
 }
 const $ = (id) => document.getElementById(id);
-const set = (id, text) => { $(id).textContent = text; };
+const set = (id, text) => { const el=$(id); if(el)el.textContent = text; };
 function reservationPeriodPercent(start,deadline,now=Date.now()){
   const a=Date.parse(start),b=Date.parse(deadline);
   if(!Number.isFinite(a)||!Number.isFinite(b)||!Number.isFinite(now)||b<=a)return null;
@@ -77,14 +77,18 @@ function initializeBooking() {
     if($("izumi-reservation-percent"))set("izumi-reservation-percent",(reservationGoal>0?Math.floor(booked/reservationGoal*100):0)+"%");
     updateReservationCountdown();
     set("reservation-note", data.outcome==="failed"?"募集を終了しました。":data.outcome==="succeeded"?"製造が決定しました。":data.guideAfterClose?(booked>=reservationGoal?(accepting?"目標達成！締切まで予約受付を継続します。":"目標達成。締切後に支払い案内をお送りします。"):`目標まであと${reservationGoal-booked}個。締切後に支払い案内をお送りします。`):booked>=reservationGoal?"支払い案内の条件を達成しました。":`あと${reservationGoal-booked}個で支払い案内へ。`);
-    $("reservation-progress").max = reservationGoal;
+    if($("reservation-progress"))$("reservation-progress").max = reservationGoal;
     set("reservation-target", reservationGoal);
-    $("reservation-progress").value = Math.min(booked, reservationGoal);
+    if($("reservation-progress"))$("reservation-progress").value = Math.min(booked, reservationGoal);
     set("payment-count", paid);
-    set("payment-note", data.outcome==="failed"?"製造不成立となりました。入金済みの方は返金案内をご確認ください。":data.outcome==="succeeded"?"製造が決定しました。":paid >= paidGoal ? "製造条件を達成しました。" : `あと${paidGoal - paid}個分のお支払いで製造決定。`);
-    $("payment-progress").max = paidGoal;
+    const prePayment=data.guideAfterClose&&accepting;
+    set("payment-label",prePayment?"お支払い受付前":"入金済み");
+    if($("payment-count"))$("payment-count").parentElement.style.display=prePayment?"none":"";
+    if($("payment-progress"))$("payment-progress").style.display=prePayment?"none":"";
+    set("payment-note", data.outcome==="failed"?"製造不成立となりました。入金済みの方は返金案内をご確認ください。":data.outcome==="succeeded"?"製造が決定しました。":paid >= paidGoal ? "製造条件を達成しました。" : prePayment?`お支払い受付は無料予約締切後です。${paidGoal}個分以上の入金で製造が決定します。`:`あと${paidGoal - paid}個分のお支払いで製造決定。`);
+    if($("payment-progress"))$("payment-progress").max = paidGoal;
     set("payment-target", paidGoal);
-    $("payment-progress").value = Math.min(paid, paidGoal);
+    if($("payment-progress"))$("payment-progress").value = Math.min(paid, paidGoal);
     $("open-reserve").disabled = !canReserve;
     $("mobile-reserve").disabled = !canReserve;
     $("mobile-booking").hidden = !canReserve;
@@ -141,6 +145,7 @@ function initializeBooking() {
     if (!delivery.hidden) set("shipping-option", `自宅配送（送料 ${money(data.campaign.shippingFee)}）`);
     updateTotal();
     dialog.showModal();
+    funnelTrack(view,"reserve_open");
   }
 
   $("open-reserve").addEventListener("click", openBooking);
@@ -160,6 +165,7 @@ function initializeBooking() {
   });
 
   dialog.addEventListener("close", () => {
+    if($("booking-success").hidden)funnelTrack(view,"reserve_close");
     round++;
     reservation = null;
     verificationId = null;
@@ -204,6 +210,7 @@ function initializeBooking() {
       const result = data.campaign.demo ? { verificationId: "demo" } : await api("verify-email", { email: reservation.email });
       if (current !== round || !dialog.open) return;
       verificationId = result.verificationId;
+      funnelTrack(view,"code_sent");
       form.hidden = true;
       $("form-intro").hidden = true;
       verification.hidden = false;
@@ -213,14 +220,18 @@ function initializeBooking() {
         `${reservation.email} に6桁の認証コードを送りました。有効期限は10分です。`);
       verification.elements.code.focus();
     } catch (error) {
+      funnelTrack(view,"send_error");
       if (current === round) set(message, error.message || "メールを送れませんでした。");
     } finally {
       if (current === round) target.disabled = false;
     }
   }
 
+  form.addEventListener("input",()=>funnelTrack(view,"form_start"));
+  form.addEventListener("invalid",()=>funnelTrack(view,"form_invalid"),true);
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    funnelTrack(view,"form_submit");
     const values = Object.fromEntries(new FormData(form));
     reservation = { ...values, quantity: Number(values.quantity), price: data.campaign.price, shippingFee: values.fulfillment === "shipping" ? data.campaign.shippingFee : 0, consent: values.consent === "yes" };
     prepareCode($("submit-reserve"), "form-error");
@@ -232,6 +243,7 @@ function initializeBooking() {
     if (!reservation || !verificationId || !dialog.open) return;
     const current = round;
     const submit = $("verify-reserve");
+    funnelTrack(view,"verify_attempt");
     const code = verification.elements.code.value.trim();
     submit.disabled = true;
     $("resend-code").disabled = true;
@@ -264,6 +276,7 @@ function initializeBooking() {
       completion.focus();
       dialog.scrollTop = 0;
     } catch (error) {
+      funnelTrack(view,"verify_error");
       if (current === round) set("verification-error", error.message || "もう一度お試しください。");
     } finally {
       if (current === round) {
@@ -675,3 +688,29 @@ function initializeGrowthPage(view){
 }
 const growthView=document.querySelector("[data-growth]");
 if(growthView)initializeGrowthPage(growthView);
+// Anonymous per-session event collection; no form values are sent.
+const funnelSeen=new Set();
+function funnelTrack(view,event){
+  try{
+    if(!/^\/works\/izumi-wada(?:\/|$)/.test(location.pathname))return;
+    const v=view?.dataset?.project?view:{dataset:{artist:"izumi-wada",project:"a-jazz-date-with-izumi"}};
+    const attribution=fanAttribution(v);
+    if(!attribution?.visitor)return;
+    const key=attribution.visitor+"|"+event;
+    if(funnelSeen.has(key))return;
+    funnelSeen.add(key);
+    const q=new URLSearchParams({artist:v.dataset.artist,project:v.dataset.project});
+    fetch("/api/fans?"+q,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"funnel",visitor:attribution.visitor,event}),keepalive:true}).then(r=>{if(!r.ok)funnelSeen.delete(key);}).catch(()=>funnelSeen.delete(key));
+  }catch{}
+}
+if(/^\/works\/izumi-wada(?:\/|$)/.test(location.pathname)){
+  const v=document.querySelector("[data-project]")||growthView;
+  funnelTrack(v,"page_view");
+  const page=location.pathname.replace(/\/$/,"").split("/")[3]||"top";
+  if(["top","product","experience","artist","making","payment","delivery","live","faq","reserve"].includes(page))funnelTrack(v,"page_"+page);
+  document.querySelectorAll("audio").forEach(el=>el.addEventListener("play",()=>funnelTrack(v,"audio_play"),{once:true}));
+  document.addEventListener("click",e=>{if(e.target.closest('a[href="#izumi-order"],a[href$="#izumi-order"]'))funnelTrack(v,"reserve_link");});
+  const scroll=()=>{const max=document.documentElement.scrollHeight-innerHeight;if(max>0&&scrollY/max>=.5)funnelTrack(v,"scroll_half");};
+  addEventListener("scroll",scroll,{passive:true});
+  setTimeout(()=>{if(document.visibilityState==="visible")funnelTrack(v,"stay_30s");},30000);
+}

@@ -487,6 +487,16 @@ async function loadFanAdmin(projectId){
   const counts=fanAdminEl("p","お気に入り "+(result.subscriptions.find(x=>x.scope==="favorite")?.count||0)+"人 ／ アーティストフォロー "+(result.subscriptions.find(x=>x.scope==="follow")?.count||0)+"人");
   if(result.growth){const g=result.growth;section.append(fanAdminEl("h3","アーティスト別ファン獲得"),fanAdminEl("p","無料ファン "+g.members+"人 ／ 紹介経由 "+g.referred+"人 ／ 週間通知 "+g.weekly+"人"),fanAdminEl("p","紹介訪問 "+g.visits+"セッション ／ 予約 "+g.reservations+"件・"+g.units+"個"));}
    section.append(counts,fanAdminEl("p","通知履歴："+(result.notices.map(n=>n.status+" "+n.count+"件").join(" / ")||"なし")));
+  section.append(fanAdminEl("h3","予約ファネル・離脱分析（導入後）"));
+  const metrics=new Map((result.funnel||[]).map(x=>[x.event,Number(x.sessions)]));
+  const steps=[["page_view","作品閲覧"],["reserve_open","予約フォームを開く"],["form_submit","入力完了・認証コードを要求"],["code_sent","認証コード送信成功"],["verify_attempt","認証実行"],["reserve_complete","予約完了"]];
+  const ft=document.createElement("table"),fh=document.createElement("tr");
+  ["段階","セッション","前段階との差（参考）"].forEach(x=>fh.append(fanAdminEl("th",x)));ft.append(fh);
+  let prev=null;for(const [key,label] of steps){const n=metrics.get(key)||0,tr=document.createElement("tr");[label,String(n),prev===null?"—":String(prev-n)].forEach(x=>tr.append(fanAdminEl("td",x)));ft.append(tr);prev=n;}
+  const total=metrics.get("page_view")||0,completed=metrics.get("reserve_complete")||0;
+  section.append(fanAdminEl("p",total?"予約完了率 "+(100*completed/total).toFixed(1)+"% ／ 未完了 "+Math.max(0,total-completed)+"セッション":"導入後の閲覧データはまだありません。"),ft);
+  const extra=[["reserve_link","予約欄へのリンク"],["audio_play","試聴"],["page_product","商品詳細"],["page_experience","利用方法"],["scroll_half","50%スクロール"],["stay_30s","30秒時点で表示中"],["form_start","入力開始"],["form_invalid","必須項目などの入力エラー"],["send_error","コード送信エラー"],["verify_error","認証エラー"],["reserve_close","完了前にフォームを閉じる"]];
+  const list=fanAdminEl("ul");for(const [key,label] of extra)list.append(fanAdminEl("li",label+"："+(metrics.get(key)||0)+"セッション"));section.append(list,fanAdminEl("p","導入前の離脱は復元できません。同一セッション内の各イベントの集計であり、進行中・再試行も含みます。差は離脱確定数ではありません。入力内容・氏名・メール・住所・認証コードは記録しません。","field-note"));
   section.append(fanAdminEl("h3","流入元別の集客実績"));
   const table=document.createElement("table");const th=document.createElement("tr");
   ["流入元","種別","計測セッション","有効予約件数","予約個数"].forEach(t=>th.append(fanAdminEl("th",t)));table.append(th);

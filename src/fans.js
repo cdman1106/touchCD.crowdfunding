@@ -1,6 +1,9 @@
 const fanSchema = ["CREATE TABLE IF NOT EXISTS fan_visits (campaign_id TEXT NOT NULL, visitor TEXT NOT NULL, source TEXT NOT NULL, medium TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(campaign_id,visitor))","CREATE TABLE IF NOT EXISTS fan_attribution (reservation_id TEXT PRIMARY KEY REFERENCES reservations(id) ON DELETE CASCADE, source TEXT NOT NULL, medium TEXT NOT NULL)","CREATE TABLE IF NOT EXISTS fan_messages (reservation_id TEXT PRIMARY KEY REFERENCES reservations(id) ON DELETE CASCADE, campaign_id TEXT NOT NULL, nickname TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')), created_at INTEGER NOT NULL)","CREATE TABLE IF NOT EXISTS fan_posts (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, published INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)","CREATE TABLE IF NOT EXISTS fan_content (campaign_id TEXT PRIMARY KEY, audio_title TEXT NOT NULL DEFAULT '', audio_url TEXT NOT NULL DEFAULT '', audio_approved INTEGER NOT NULL DEFAULT 0, poll_id TEXT NOT NULL DEFAULT '', question TEXT NOT NULL DEFAULT '', options TEXT NOT NULL DEFAULT '[]', poll_open INTEGER NOT NULL DEFAULT 0)","CREATE TABLE IF NOT EXISTS fan_votes (poll_id TEXT NOT NULL, voter TEXT NOT NULL, choice INTEGER NOT NULL, PRIMARY KEY(poll_id,voter))","CREATE TABLE IF NOT EXISTS fan_challenges (id TEXT PRIMARY KEY, campaign_id TEXT NOT NULL, email TEXT NOT NULL, purpose TEXT NOT NULL, digest TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, UNIQUE(campaign_id,email,purpose))","CREATE TABLE IF NOT EXISTS fan_subscriptions (id TEXT PRIMARY KEY, scope TEXT NOT NULL, target TEXT NOT NULL, email TEXT NOT NULL, created_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, UNIQUE(scope,target,email))","CREATE TABLE IF NOT EXISTS fan_notices (subscription_id TEXT NOT NULL, event TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(subscription_id,event))","CREATE INDEX IF NOT EXISTS fan_subscriptions_target ON fan_subscriptions(scope,target,active)","CREATE INDEX IF NOT EXISTS fan_posts_campaign ON fan_posts(campaign_id,published,created_at)","CREATE INDEX IF NOT EXISTS fan_visits_campaign ON fan_visits(campaign_id,source,medium)"];
 
 fanSchema.push("CREATE TABLE IF NOT EXISTS fan_audio_files (campaign_id TEXT PRIMARY KEY, base64 TEXT NOT NULL)");
+fanSchema.push("CREATE TABLE IF NOT EXISTS fan_funnel_events (campaign_id TEXT NOT NULL, visitor TEXT NOT NULL, event TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(campaign_id,visitor,event))");
+const funnelEvents = new Set(["page_view","page_top","page_product","page_experience","page_artist","page_making","page_payment","page_delivery","page_live","page_faq","page_reserve","audio_play","reserve_link","scroll_half","stay_30s","reserve_open","form_start","form_invalid","form_submit","code_sent","send_error","verify_attempt","verify_error","reserve_close"]);
+async function recordFunnel(db,c,visitor,event){if(!uuidLike(visitor))return;await db.prepare("INSERT OR IGNORE INTO fan_funnel_events VALUES (?,?,?,?)").bind(c.id,visitor,event,Date.now()).run();}
 const fanReady = new WeakSet();
 async function ensureFanFeatures(db) {
   if (fanReady.has(db)) return;
@@ -37,6 +40,10 @@ async function fanApi(request,env,c) {
   if(request.method==="GET")return json(await fanPublic(db,c));
   if(request.method!=="POST")return json({error:"操作できません。"},405);
   const b=await readBody(request),a=b?.action,now=Date.now();
+  if(a==="funnel"){
+    if(!uuidLike(b.visitor)||!funnelEvents.has(b.event))return json({error:"無効なイベント"},400);
+    await recordFunnel(db,c,b.visitor,b.event);return json({ok:true});
+  }
   if(a==="visit"){
     if(!uuidLike(b.visitor))return json({error:"無効な識別子"},400);
     const [source,medium]=await growthSource(db,c,b);
@@ -109,7 +116,8 @@ async function fanManage(request,env,c) {
       db.prepare("SELECT n.status,COUNT(*) AS count FROM fan_notices n JOIN fan_subscriptions s ON s.id=n.subscription_id WHERE ((s.scope='favorite' AND s.target=?) OR (s.scope='follow' AND s.target=?)) AND n.status<>'existing' GROUP BY n.status").bind(c.id,c.artistSlug).all()
     ]);
     const votes=content?.poll_id? (await db.prepare("SELECT choice,COUNT(*) AS count FROM fan_votes WHERE poll_id=? GROUP BY choice").bind(content.poll_id).all()).results:[];
-    return json({visits:visits.results,reserved:reserved.results,messages:messages.results,posts:posts.results,content,votes,subscriptions:subscriptions.results,notices:notices.results,growth:await growthAnalytics(db,c)});
+    const funnel=(await db.prepare("SELECT event,COUNT(*) AS sessions FROM fan_funnel_events WHERE campaign_id=? AND visitor IN (SELECT visitor FROM fan_funnel_events WHERE campaign_id=? AND event='page_view') GROUP BY event").bind(c.id,c.id).all()).results;
+    return json({funnel,visits:visits.results,reserved:reserved.results,messages:messages.results,posts:posts.results,content,votes,subscriptions:subscriptions.results,notices:notices.results,growth:await growthAnalytics(db,c)});
   }
   if(request.method!=="PUT")return json({error:"操作できません。"},405);
   const b=await readBody(request,850000),a=b?.action,now=Date.now();
