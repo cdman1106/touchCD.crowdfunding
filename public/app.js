@@ -6,6 +6,15 @@ if (location.pathname === "/") {
 }
 const $ = (id) => document.getElementById(id);
 const set = (id, text) => { $(id).textContent = text; };
+function reservationTimeRemaining(deadline,now=Date.now()){
+  const end=Date.parse(deadline),remaining=end-now;
+  if(!Number.isFinite(end))return {value:"—",unit:"",label:"締切未定"};
+  if(remaining<=0)return {value:"終了",unit:"",label:"予約締切を経過"};
+  if(remaining<60000)return {value:"1分未満",unit:"",label:"締切まで"};
+  if(remaining<3600000)return {value:String(Math.ceil(remaining/60000)),unit:"分",label:"締切まであと"};
+  if(remaining<86400000)return {value:String(Math.ceil(remaining/3600000)),unit:"時間",label:"締切まであと"};
+  return {value:String(Math.ceil(remaining/86400000)),unit:"日",label:"締切まであと"};
+}
 const money = (amount) => `¥${amount.toLocaleString("ja-JP")}`;
 const form = $("booking-form");
 if (form) initializeBooking();
@@ -37,11 +46,25 @@ function initializeBooking() {
     $("finish-reserve").before(section);
   }
 
+  function updateReservationCountdown(){
+    if(!$("izumi-countdown-value")||!data)return;
+    const deadline=data.campaign.deadline;
+    const time=!data.accepting&&Date.parse(deadline)>Date.now()?{value:"停止中",unit:"",label:"予約受付"}:reservationTimeRemaining(deadline);
+    set("izumi-countdown-value",time.value);set("izumi-countdown-unit",time.unit);set("izumi-countdown-label",time.label);
+    const el=$("izumi-reservation-deadline"),parsed=Date.parse(deadline);
+    if(el&&Number.isFinite(parsed)&&el.dateTime!==deadline){
+      el.dateTime=deadline;
+      el.textContent=new Intl.DateTimeFormat("ja-JP",{timeZone:"Asia/Tokyo",dateStyle:"long",timeStyle:"short"}).format(parsed);
+    }
+  }
+  if($("izumi-countdown-value"))setInterval(updateReservationCountdown,30000);
   function render() {
     const { campaign, reservationGoal, paidGoal, capacity, reserved, paid, accepting } = data;
     const booked = data.unlimited ? reserved + demoCount : Math.min(capacity, reserved + demoCount);
     const canReserve = accepting && (data.unlimited || booked < capacity);
     set("reservation-count", booked);
+    if($("izumi-reservation-percent"))set("izumi-reservation-percent",(reservationGoal>0?Math.floor(booked/reservationGoal*100):0)+"%");
+    updateReservationCountdown();
     set("reservation-note", data.outcome==="failed"?"募集を終了しました。":data.outcome==="succeeded"?"製造が決定しました。":booked >= reservationGoal ? "支払い案内の条件を達成しました。" : `あと${reservationGoal - booked}個で支払い案内へ。`);
     $("reservation-progress").max = reservationGoal;
     set("reservation-target", reservationGoal);

@@ -568,3 +568,25 @@ body:has(.fan-home) .header-cta{border-radius:24px;border-color:#be2448;padding:
 
 /* Live reservation progress sits directly above booking, without repeating it in the hero. */
 .izumi-booking-progress{max-width:900px;margin:0 auto 18px;padding:18px 20px;background:#211923;border:1px solid #805065;border-radius:12px;text-align:center}.izumi-booking-progress .izumi-summary-count strong{font-size:clamp(34px,8vw,48px)}.izumi-booking-progress .izumi-summary-count{margin:5px 0;font-size:19px}.izumi-booking-progress progress{display:block;width:100%;height:12px;margin:10px 0;accent-color:#ff617d}.izumi-booking-progress #reservation-note{font-size:15px;font-weight:750;color:#ffc4d3}.izumi-booking-progress-caption{font-size:12px;color:#e4d6df;margin-top:6px}.izumi-booking-progress+h2{max-width:900px;margin:0 auto 12px}@media(max-width:740px){.izumi-booking-progress{padding:14px;margin-bottom:14px}}
+
+/* Reservation status: one compact crowdfunding-style dashboard. */
+.izumi-page .izumi-booking-progress{padding:20px 22px;text-align:left}
+.izumi-page .izumi-progress-heading{font-size:19px;margin:0 0 16px;color:#f9f7fb}
+.izumi-progress-metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 17px}
+.izumi-progress-metric{min-width:0;padding:14px 12px;background:#2b202b;border:1px solid #68455b;border-radius:10px;text-align:center}
+.izumi-progress-label{display:block;font-size:13px;color:#f1dce6;font-weight:750}
+.izumi-booking-progress .izumi-summary-count{display:flex;justify-content:center;align-items:baseline;gap:3px;margin:4px 0;white-space:nowrap}
+.izumi-booking-progress .izumi-summary-count strong{font-size:clamp(30px,8vw,44px);line-height:1.15;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.izumi-progress-unit{font-size:14px;color:#f9f7fb;font-weight:750}
+.izumi-progress-metric small{font-size:12px;color:#d7c5d0}
+.izumi-countdown{background:#352433}
+.izumi-countdown .izumi-summary-count strong{color:#fff0f4}
+.izumi-progress-line{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:#e4d6df}
+.izumi-progress-line strong{font-size:19px;color:#ffb1c7}
+.izumi-booking-progress progress{height:9px;border:0;border-radius:10px;overflow:hidden;margin:8px 0 12px;appearance:none;background:#493443}
+.izumi-booking-progress progress::-webkit-progress-bar{background:#493443}
+.izumi-booking-progress progress::-webkit-progress-value{background:#e54e76;border-radius:10px}
+.izumi-booking-progress progress::-moz-progress-bar{background:#e54e76;border-radius:10px}
+.izumi-booking-progress #reservation-note{text-align:center;background:#342331;border:1px solid #68455b;padding:8px;border-radius:7px;margin:0;font-size:14px}
+.izumi-booking-progress-caption{text-align:center;margin:10px 0 0;font-size:12px}
+@media(max-width:740px){.izumi-page .izumi-booking-progress{padding:15px 12px}.izumi-progress-metrics{gap:7px;margin-bottom:12px}.izumi-progress-metric{padding:12px 6px}.izumi-booking-progress .izumi-summary-count strong{font-size:clamp(25px,9vw,40px)}.izumi-progress-label{font-size:12px}}
