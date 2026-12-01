@@ -69,7 +69,7 @@ async function reconcileForAutomation(env,o){
 }
 async function automateGuidesAndReminders(env,campaign,state,deadline){
   const db=env.DB,now=automationNow();
-  if(state.reserved>=state.reservationGoal&&deadline-now>1860){
+  if(paymentGuideWindowOpen(campaign,now*1000)&&state.reserved>=state.reservationGoal&&deadline-now>1860){
     const entries=await db.prepare("SELECT r.id FROM reservations r LEFT JOIN stripe_orders o ON o.reservation_id=r.id LEFT JOIN automation_mail m ON m.reservation_id=r.id AND m.kind='guide' WHERE r.campaign_id=? AND r.paid=0 AND r.email_verified_at IS NOT NULL AND (COALESCE(r.payment_url,'')='' OR o.reservation_id IS NOT NULL) AND o.guide_sent_at IS NULL AND (m.state IS NULL OR m.state='sent' OR (m.state='failed' AND m.attempts<5 AND m.updated_at<=?)) ORDER BY r.created_at LIMIT 8").bind(campaign.id,now-600).all();
     for(const entry of entries.results){
       const req=new Request(stripeOrigin+"/api/manage/stripe-guide",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:entry.id})});

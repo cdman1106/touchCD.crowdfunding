@@ -65,7 +65,7 @@ function initializeBooking() {
     set("reservation-count", booked);
     if($("izumi-reservation-percent"))set("izumi-reservation-percent",(reservationGoal>0?Math.floor(booked/reservationGoal*100):0)+"%");
     updateReservationCountdown();
-    set("reservation-note", data.outcome==="failed"?"募集を終了しました。":data.outcome==="succeeded"?"製造が決定しました。":booked >= reservationGoal ? "支払い案内の条件を達成しました。" : `あと${reservationGoal - booked}個で支払い案内へ。`);
+    set("reservation-note", data.outcome==="failed"?"募集を終了しました。":data.outcome==="succeeded"?"製造が決定しました。":data.guideAfterClose?(booked>=reservationGoal?(accepting?"目標達成！締切まで予約受付を継続します。":"目標達成。締切後に支払い案内をお送りします。"):`目標まであと${reservationGoal-booked}個。締切後に支払い案内をお送りします。`):booked>=reservationGoal?"支払い案内の条件を達成しました。":`あと${reservationGoal-booked}個で支払い案内へ。`);
     $("reservation-progress").max = reservationGoal;
     set("reservation-target", reservationGoal);
     $("reservation-progress").value = Math.min(booked, reservationGoal);

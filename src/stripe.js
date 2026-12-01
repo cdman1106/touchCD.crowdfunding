@@ -13,6 +13,7 @@ async function issueStripeGuide(request,env,campaign){
   if(!uuidLike(body?.id)||campaign.demo)return json({error:"予約を選択してください。"},400);
   const db=env.DB,state=await publicData(env,campaign),settings=await getPaymentSettings(db,campaign);
   if(state.outcome)return json({error:"この企画は判定済みです。"},409);
+  if(!paymentGuideWindowOpen(campaign))return json({error:"予約締切後に決済案内を送信できます。"},409);
   if(state.reserved<state.reservationGoal)return json({error:"無料予約の目標に達していません。"},409);
   const deadline=Math.floor(Date.parse(settings.deadline)/1000);
   if(!(deadline>Date.now()/1000+1860))return json({error:"支払期限を31分以上先に設定してください。"},409);

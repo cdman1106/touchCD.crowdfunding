@@ -166,7 +166,7 @@ function renderPaymentActions(entry, projectId) {
   details.append(summary);
   if (stripeConfigured || entry.stripe_managed) {
     const note=document.createElement("p");note.className="field-note";note.textContent=entry.stripe_guide_sent_at?"決済案内送信済み。入金はStripeから自動反映されます。":"予約内容から専用決済URLを発行してメール送信します。";details.append(note);
-    if (!entry.stripe_guide_sent_at) {const actions=document.createElement("div");addEntryAction(actions,"決済案内を送信","stripe-guide",projectId,{id:entry.id},"決済案内を送信しました。");details.append(actions);}
+    if (!entry.stripe_guide_sent_at&&batchEligible) {const actions=document.createElement("div");addEntryAction(actions,"決済案内を送信","stripe-guide",projectId,{id:entry.id},"決済案内を送信しました。");details.append(actions);}else if(!entry.stripe_guide_sent_at){note.textContent="案内可能な時期・目標数に達してから送信できます。";}
     return details;
   }
   const form = document.createElement("form");
@@ -259,7 +259,6 @@ async function loadReservations(projectId) {
   $("automation-state").textContent=[automationConfig.enabled?"自動運用：有効":"自動運用：停止",automationConfig.refundsEnabled?"自動返金：有効":"自動返金：停止",automationConfig.outcome?`製造判定：${automationConfig.outcome==="succeeded"?"成立":"不成立"}（${automationConfig.paid}/${automationConfig.goal}個）`:"製造判定：未確定",automationConfig.lastChecked?`最終確認：${new Date(automationConfig.lastChecked).toLocaleString("ja-JP")}`:"",automationConfig.lastError||"",...(automationConfig.notices||[]).map(n=>`${n.kind} ${n.state}: ${n.count}件`),...(automationConfig.refunds||[]).map(n=>`返金 ${n.status}: ${n.count}件`)].filter(Boolean).join(" ／ ");
   reservations = result.reservations;
   $("download").hidden = !reservations.length;
-  renderEntries();
   const { campaign, reserved, paid } = result.data;
   $("offline-label").textContent = campaign.demo ? "サンプルの予約数" : "サイト外で受け付けた予約数";
   $("offline-paid-label").textContent = campaign.demo ? "サンプルの入金数" : "サイト外で確認した入金数";
@@ -268,8 +267,11 @@ async function loadReservations(projectId) {
   paymentSettings.elements.checkout_url.value = result.paymentSettings.checkout_url;
   paymentSettings.elements.deadline.value = result.paymentSettings.deadline.slice(0, 16);
   $("payment-progress").textContent = `無料予約 ${reserved}個 / 支払い案内を出す目標 ${reservationGoal}個。`;
-  batchEligible = !campaign.demo && reserved >= reservationGoal && Date.parse(result.paymentSettings.deadline)>Date.now()+1860000;
+  const guideWindowOpen=!result.data.guideAfterClose||(Number.isFinite(Date.parse(campaign.deadline))&&Date.parse(campaign.deadline)<=Date.now());
+  batchEligible = !campaign.demo && guideWindowOpen && reserved >= reservationGoal && Date.parse(result.paymentSettings.deadline)>Date.now()+1860000;
+  if(!guideWindowOpen) $("payment-progress").textContent+=" 予約締切後に案内を送信します。";
   updateBulkGuide();
+  renderEntries();
   $("payment-example-controls").hidden = !campaign.demo;
   $("settings-panel").hidden = false;
   $("payment-panel").hidden = false;

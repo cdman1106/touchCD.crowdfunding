@@ -592,3 +592,5 @@ body:has(.fan-home) .header-cta{border-radius:24px;border-color:#be2448;padding:
 @media(max-width:740px){.izumi-page .izumi-booking-progress{padding:15px 12px}.izumi-progress-metrics{gap:7px;margin-bottom:12px}.izumi-progress-metric{padding:12px 6px}.izumi-booking-progress .izumi-summary-count strong{font-size:clamp(25px,9vw,40px)}.izumi-progress-label{font-size:12px}}
 
 .izumi-countdown .izumi-summary-count strong{max-width:100%;overflow-wrap:anywhere;white-space:normal}.izumi-countdown .izumi-summary-count{min-height:clamp(34px,10vw,51px)}
+
+.izumi-progress-unlimited{font-size:12px;color:#e4d6df;text-align:center;margin:8px 0 0;line-height:1.6}.izumi-progress-line{gap:8px}.izumi-progress-line span{min-width:0}.izumi-progress-line strong{flex:none}

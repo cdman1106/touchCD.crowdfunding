@@ -51,7 +51,7 @@ async function publicData(env, campaign) {
       image: campaign.image, contact: campaign.contact,
     },
     reservationGoal: settings.reservation_goal, paidGoal: settings.paid_goal,
-    capacity: settings.capacity, unlimited: isIzumiCampaign(campaign), addressAtPayment: false, reserved, paid, accepting: accepting && !lifecycle?.outcome, outcome:lifecycle?.outcome||null, paymentDeadline: payment?.deadline || "",
+    capacity: settings.capacity, unlimited: isIzumiCampaign(campaign), guideAfterClose:isIzumiCampaign(campaign), addressAtPayment: false, reserved, paid, accepting: accepting && !lifecycle?.outcome, outcome:lifecycle?.outcome||null, paymentDeadline: payment?.deadline || "",
   };
   return { ...data, status: statusFor(data) };
 }
@@ -227,7 +227,7 @@ async function reserve(request, env, campaign) {
     }
     return json({ error: "受付が終了したか、同じメールアドレスで受付済みです。変更の際はお問い合わせください。" }, 409);
   }
-  const confirmationSent = await sendMail(env,email,"【touchCD】無料予約完了", [name+" 様","無料予約を受け付けました。現時点のお支払いは0円です。","作品："+campaign.title,"予約番号："+id.slice(0,8).toUpperCase(),"予約個数："+quantity+"個","受取方法："+(shipping?"自宅配送":"会場受取"),"成立条件を満たした場合は、このメールアドレスに支払い案内を送ります。","無料予約のキャンセルは予約ページからメール認証で行えます。","予約ページ："+new URL(releasePath(campaign),request.url).href].join("\n\n"),"reservation-confirmation/"+id);
+  const confirmationSent = await sendMail(env,email,"【touchCD】無料予約完了", [name+" 様","無料予約を受け付けました。現時点のお支払いは0円です。","作品："+campaign.title,"予約番号："+id.slice(0,8).toUpperCase(),"予約個数："+quantity+"個","受取方法："+(shipping?"自宅配送":"会場受取"),isIzumiCampaign(campaign)?"予約目標を満たした場合は、無料予約の締切後にこのメールアドレスへ支払い案内を送ります。":"成立条件を満たした場合は、このメールアドレスに支払い案内を送ります。","無料予約のキャンセルは予約ページからメール認証で行えます。","予約ページ："+new URL(releasePath(campaign),request.url).href].join("\n\n"),"reservation-confirmation/"+id);
   return json({ id, confirmationSent, fanToken: await emailDigest(env,["fan-message",campaign.id,id]) }, 201);
 }
 

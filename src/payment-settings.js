@@ -1,3 +1,7 @@
+// Izumi's unlimited reservation campaign collects orders until the published closing time.
+function paymentGuideWindowOpen(campaign,now=Date.now()){
+  return !isIzumiCampaign(campaign)||(Number.isFinite(campaign.closesAt)&&campaign.closesAt>0&&now>=campaign.closesAt);
+}
 async function getPaymentSettings(db, campaign) {
   const row = await db.prepare("SELECT checkout_url, deadline FROM project_payment_settings WHERE campaign_id = ?").bind(campaign.id).first();
   return row || { checkout_url: "", deadline: "" };
@@ -42,6 +46,7 @@ async function savePaymentLink(request, db, campaign) {
   const body = await readBody(request);
   const url = parseCheckoutUrl(body?.checkout_url);
   if (!uuidLike(body?.id) || url === null) return json({ error: "予約情報と決済リンクをご確認ください。" }, 400);
+  if(url&&!paymentGuideWindowOpen(campaign))return json({error:"予約締切後に決済リンクを登録できます。"},409);
   const result = await db.prepare(`
     UPDATE reservations SET payment_url = ? WHERE id = ? AND campaign_id = ? AND paid = 0 AND NOT EXISTS (SELECT 1 FROM stripe_orders WHERE reservation_id = reservations.id)
   `).bind(url, body.id, campaign.id).run();
@@ -58,7 +63,7 @@ function paymentGuide(campaign, { name, quantity, price, fulfillment, shipping_f
   const text = [
     `${name} 様`,
     "",
-    "touchCDの無料予約が規定数に達しました。以下の内容でお支払いをお願いします。",
+    isIzumiCampaign(campaign)?"無料予約の受付が終了し、予約目標を達成しました。以下の内容でお支払いをお願いします。":"touchCDの無料予約が規定数に達しました。以下の内容でお支払いをお願いします。",
     "",
     `作品：${campaign.title} / ${campaign.artist}`,
     `予約個数：${quantity}個`,
@@ -91,6 +96,7 @@ async function draftPaymentGuide(request, env, campaign) {
     return json(paymentGuide(campaign, { name: "サンプル", quantity, price: campaign.price }, deadline, "［見本の決済リンク］", disclosureUrl, true));
   }
   if (!uuidLike(body?.id)) return json({ error: "案内を作る予約を選んでください。" }, 400);
+  if(!paymentGuideWindowOpen(campaign))return json({error:"予約締切後に支払い案内を作成できます。"},409);
   const [state, entry] = await Promise.all([
     publicData(env, campaign),
     env.DB.prepare("SELECT name, quantity, paid, payment_url, fulfillment, shipping_fee FROM reservations WHERE id = ? AND campaign_id = ?")
