@@ -590,3 +590,5 @@ body:has(.fan-home) .header-cta{border-radius:24px;border-color:#be2448;padding:
 .izumi-booking-progress #reservation-note{text-align:center;background:#342331;border:1px solid #68455b;padding:8px;border-radius:7px;margin:0;font-size:14px}
 .izumi-booking-progress-caption{text-align:center;margin:10px 0 0;font-size:12px}
 @media(max-width:740px){.izumi-page .izumi-booking-progress{padding:15px 12px}.izumi-progress-metrics{gap:7px;margin-bottom:12px}.izumi-progress-metric{padding:12px 6px}.izumi-booking-progress .izumi-summary-count strong{font-size:clamp(25px,9vw,40px)}.izumi-progress-label{font-size:12px}}
+
+.izumi-countdown .izumi-summary-count strong{max-width:100%;overflow-wrap:anywhere;white-space:normal}.izumi-countdown .izumi-summary-count{min-height:clamp(34px,10vw,51px)}

@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 
 const src=await readFile(new URL("../dist/server/index.js",import.meta.url),"utf8");
-const makeWorker=new Function("fetch",src.replace("export default {","const testedWorker = {")+"\nreturn {worker:testedWorker, runPaymentAutomation, runFanNotices, runGrowthWeekly, decideCampaign, findCampaign, publicData};");
+const makeWorker=new Function("fetch",src.replace("export default {","const testedWorker = {")+"\nreturn {worker:testedWorker, runPaymentAutomation, runFanNotices, runGrowthWeekly, decideCampaign, findCampaign, publicData, reservationTimeRemaining};");
 const origin="https://touchcd-crowdfunding.com";
 const secret="fixture-only-signing-secret-not-a-real-key";
 const tests=[];
@@ -353,7 +353,7 @@ async function growthFlow(){
     check("Izumi music-story-product-reservation-share order",order.every((n,i)=>n>=0&&(i===0||n>order[i-1])));
     check("Izumi unique booking and audio controls",(izumi.match(/id=\"open-reserve\"/g)||[]).length===1&&(izumi.match(/id=\"fan-community\"/g)||[]).length===1);
     check("Izumi deadline and percentage live status",(izumi.match(/id="izumi-countdown-value"/g)||[]).length===1&&izumi.includes('id="izumi-reservation-percent"')&&izumi.includes('id="izumi-reservation-deadline"'));
-    const countdownFn=new Function(src.slice(src.indexOf("function reservationTimeRemaining("),src.indexOf("function fanClosingLabel("))+";return reservationTimeRemaining;")();
+    const countdownFn=makeWorker(()=>{throw Error("unexpected fetch")}).reservationTimeRemaining;
     const end="2027-01-03T23:59:00+09:00",base=Date.parse(end);
     check("countdown day, final hour, final minute and expired",countdownFn(end,base-2*86400000-1).value==="3"&&countdownFn(end,base-3600000).unit==="時間"&&countdownFn(end,base-60000).unit==="分"&&countdownFn(end,base-1).value==="1分未満"&&countdownFn(end,base).value==="終了"&&countdownFn("bad",base).label==="締切未定");
     check("Izumi single reservation progress and no duplicated price panel",(izumi.match(/id=\"reservation-count\"/g)||[]).length===1&&!izumi.includes("class=\"izumi-reservation-price\""));
