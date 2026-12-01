@@ -44,7 +44,7 @@ async function publicData(env, campaign) {
   const data = {
     campaign: {
       id: campaign.id, artistSlug: campaign.artistSlug, slug: campaign.slug, visibility: campaign.visibility, demo: campaign.demo, title: campaign.title, artist: campaign.artist, story: campaign.story,
-      pickup: campaign.pickup, price: campaign.price, deadline: campaign.deadline,
+      pickup: campaign.pickup, price: campaign.price, deadline: campaign.deadline, reservationStart: campaign.reservationStart || "",
       music: Number.isFinite(Date.parse(campaign.audioAt)) && Date.parse(campaign.audioAt) > Date.now() ? "" : campaign.music,
       eventInfo: campaign.eventInfo, audioAt: campaign.audioAt, releaseUpdate: campaign.releaseUpdate,
       shippingNote: campaign.shippingNote, shippingFee: campaign.shippingFee ?? null,
@@ -562,6 +562,7 @@ async function ensureReleaseDetails(db) {
       }
     }
   }
+  await db.prepare("CREATE TABLE IF NOT EXISTS project_launches (campaign_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE, started_at TEXT NOT NULL)").run();
   await ensureAutomation(db);
   verifiedDatabases.add(db);
 }

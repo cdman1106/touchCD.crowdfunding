@@ -231,7 +231,8 @@ async function fanFlow(){
     const future=new Date(Date.now()+25*3600000).toISOString();
     db.sql.prepare("INSERT INTO artists(slug,name) VALUES('fixture','Fixture artist')").run();
     db.sql.prepare("INSERT INTO projects(id,artist_slug,slug,title,price,deadline,visibility,reservation_open) VALUES('fixture','fixture','fixture','Fixture',3000,?,'listed',1)").run(future);
-    const page=await run("/artists/fixture/fixture");const html=await page.text();check("新規作品共通テンプレートと作品別データ",page.status===200&&html.includes("Fixture artist")&&html.includes("事前支払い・会場受取")&&html.includes("data-track-funnel")&&html.includes("reservation-feedback")&&!html.includes("和田いづみ")&&!html.includes("2月24日"));
+    db.sql.prepare("INSERT INTO project_launches(campaign_id,started_at) VALUES (?,?)").run("fixture",new Date(Date.now()-86400000).toISOString());
+    const page=await run("/artists/fixture/fixture");const html=await page.text();check("新規作品共通テンプレートと作品別データ",page.status===200&&html.includes("Fixture artist")&&html.includes("事前支払い・会場受取")&&html.includes("data-track-funnel")&&html.includes("reservation-feedback")&&html.includes("izumi-period-progress")&&!html.includes("和田いづみ")&&!html.includes("2月24日"));
     const first=await fan(undefined);check("ファン機能の初期公開は空",!first.audio&&!first.poll&&first.posts.length===0&&first.messages.length===0);
     check("ファン管理の未認証アクセス拒否",(await run("/api/manage/fans?id=fixture")).status===401);
     check("ファン機能の他Origin拒否",(await run("/api/fans"+q,{action:"visit"},undefined,false,{Origin:"https://other.example"})).status===403);

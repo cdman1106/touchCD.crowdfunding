@@ -43,8 +43,8 @@ const sampleCampaigns = [{
   visibility: "listed",
 }];
 
-const projectSelect = `SELECT p.*, a.name AS artist_name FROM projects p
-  JOIN artists a ON a.slug = p.artist_slug`;
+const projectSelect = `SELECT p.*, a.name AS artist_name, pl.started_at AS reservation_start FROM projects p
+  JOIN artists a ON a.slug = p.artist_slug LEFT JOIN project_launches pl ON pl.campaign_id=p.id`;
 
 function fromRow(row) {
   if (!row) return null;
@@ -54,7 +54,7 @@ function fromRow(row) {
     music: row.music, contact: row.contact, visibility: row.visibility,
     eventInfo: row.event_info, audioAt: row.audio_at, releaseUpdate: row.release_update,
     shippingNote: row.shipping_note, shippingFee: row.shipping_fee,
-    reservationOpen: Boolean(row.reservation_open), managed: true, closesAt: row.id === izumiCampaignId && !row.deadline ? Number.MAX_SAFE_INTEGER : Date.parse(row.deadline),
+    reservationStart: row.reservation_start || "", reservationOpen: Boolean(row.reservation_open), managed: true, closesAt: row.id === izumiCampaignId && !row.deadline ? Number.MAX_SAFE_INTEGER : Date.parse(row.deadline),
   };
 }
 
@@ -68,10 +68,11 @@ async function catalog(env, artist = null, managed = false) {
   if (!managed) clauses.push("p.visibility = 'listed'");
   if (artist) { clauses.push("p.artist_slug = ?"); args.push(artist); }
   const where = clauses.length ? " WHERE " + clauses.join(" AND ") : "";
-  const aggregated = `SELECT p.*, a.name AS artist_name, cs.reservation_goal, cs.paid_goal,
+  const aggregated = `SELECT p.*, a.name AS artist_name, pl.started_at AS reservation_start, cs.reservation_goal, cs.paid_goal,
     cs.capacity, cs.offline_reserved, cs.offline_paid,
     COALESCE(r.reserved, 0) AS reserved, COALESCE(r.paid, 0) AS paid
     FROM projects p JOIN artists a ON a.slug = p.artist_slug
+    LEFT JOIN project_launches pl ON pl.campaign_id=p.id
     LEFT JOIN campaign_settings cs ON cs.campaign_id = p.id
     LEFT JOIN (SELECT campaign_id, SUM(quantity) AS reserved, SUM(quantity * paid) AS paid
       FROM reservations GROUP BY campaign_id) r ON r.campaign_id = p.id`;
@@ -172,6 +173,7 @@ async function saveProject(request, env) {
         COALESCE((SELECT offline_reserved FROM campaign_settings WHERE campaign_id = ?), 0) = 0
       ))`).bind(...args, id, price, id, id).run();
     if (!changed.meta.changes) return json({ error: "予約が入った作品の価格は変更できません。" }, 409);
+    if(reservationOpen&&!current.reservationOpen)await env.DB.prepare("INSERT OR IGNORE INTO project_launches(campaign_id,started_at) VALUES (?,?)").bind(id,new Date().toISOString()).run();
     return json({ id, url: releasePath(current) });
   }
   const projectId = crypto.randomUUID();
@@ -182,7 +184,9 @@ async function saveProject(request, env) {
     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM artists WHERE slug = ? AND name = ?)
     ON CONFLICT(artist_slug, slug) DO NOTHING
   `).bind(projectId, artistSlug, slug, ...args, artistSlug, artist);
-  const [, created] = await env.DB.batch([artistInsert, projectInsert]);
+  const statements=[artistInsert,projectInsert];
+  if(reservationOpen)statements.push(env.DB.prepare("INSERT OR IGNORE INTO project_launches(campaign_id,started_at) SELECT id,? FROM projects WHERE id=? AND reservation_open=1").bind(new Date().toISOString(),projectId));
+  const [, created] = await env.DB.batch(statements);
   if (!created.meta.changes) return json({ error: "URLが使用済みか、同じアーティストURLに別の名前が登録されています。" }, 409);
   return json({ id: projectId, url: releasePath(fields) }, 201);
 }
