@@ -421,21 +421,14 @@ async function siteAnalyticsReport(request,env){
   result.funnels=(await env.DB.prepare(`WITH e AS (SELECT session,page,event,created_at FROM site_analytics_events WHERE source<>'qa' AND created_at>=?), f AS (
   SELECT session, min(CASE WHEN page='/for-artists' AND event='page_view' THEN created_at END) a, min(CASE WHEN page='/consultation' AND event='page_view' THEN created_at END) b, min(CASE WHEN event='consult_start' THEN created_at END) c, min(CASE WHEN event='consult_submit' THEN created_at END) d, min(CASE WHEN event='consult_success' THEN created_at END) z FROM e GROUP BY session
   ), p AS (SELECT session,min(CASE WHEN event='page_view' THEN created_at END) a,min(CASE WHEN event='reserve_open' THEN created_at END) b,min(CASE WHEN event='reserve_start' THEN created_at END) c,min(CASE WHEN event='reserve_submit' THEN created_at END) d,min(CASE WHEN event='reserve_verify' THEN created_at END) v,min(CASE WHEN event='reserve_success_client' THEN created_at END) z FROM e WHERE page LIKE '/works/%' GROUP BY session)
-  SELECT 'artist' funnel,1 step,'アーティスト向けページ' label,count(CASE WHEN a IS NOT NULL THEN 1 END) sessions FROM f UNION ALL
-  SELECT 'artist',2,'相談ページ',count(CASE WHEN b>=a THEN 1 END) FROM f UNION ALL
-  SELECT 'artist',3,'フォーム入力',count(CASE WHEN b>=a AND c>=b THEN 1 END) FROM f UNION ALL
-  SELECT 'artist',4,'送信',count(CASE WHEN b>=a AND c>=b AND d>=c THEN 1 END) FROM f UNION ALL
-  SELECT 'artist',5,'受付成功（画面計測）',count(CASE WHEN b>=a AND c>=b AND d>=c AND z>=d THEN 1 END) FROM f UNION ALL
-  SELECT 'consult',1,'相談ページ（全流入）',count(CASE WHEN b IS NOT NULL THEN 1 END) FROM f UNION ALL
-  SELECT 'consult',2,'フォーム入力',count(CASE WHEN c>=b THEN 1 END) FROM f UNION ALL
-  SELECT 'consult',3,'送信',count(CASE WHEN c>=b AND d>=c THEN 1 END) FROM f UNION ALL
-  SELECT 'consult',4,'受付成功（画面計測）',count(CASE WHEN c>=b AND d>=c AND z>=d THEN 1 END) FROM f UNION ALL
-  SELECT 'reservation',1,'作品ページ',count(CASE WHEN a IS NOT NULL THEN 1 END) FROM p UNION ALL
-  SELECT 'reservation',2,'予約フォーム表示',count(CASE WHEN b>=a THEN 1 END) FROM p UNION ALL
-  SELECT 'reservation',3,'フォーム入力',count(CASE WHEN b>=a AND c>=b THEN 1 END) FROM p UNION ALL
-  SELECT 'reservation',4,'予約情報送信',count(CASE WHEN b>=a AND c>=b AND d>=c THEN 1 END) FROM p UNION ALL
-  SELECT 'reservation',5,'メール認証操作',count(CASE WHEN b>=a AND c>=b AND d>=c AND v>=d THEN 1 END) FROM p UNION ALL
-  SELECT 'reservation',6,'予約完了（画面計測）',count(CASE WHEN b>=a AND c>=b AND d>=c AND v>=d AND z>=v THEN 1 END) FROM p ORDER BY funnel,step`).bind(since).all()).results;
+, steps(funnel,step,label) AS (VALUES ('artist',1,'アーティスト向けページ'),('artist',2,'相談ページ'),('artist',3,'フォーム入力'),('artist',4,'送信'),('artist',5,'受付成功（画面計測）'),('consult',1,'相談ページ（全流入）'),('consult',2,'フォーム入力'),('consult',3,'送信'),('consult',4,'受付成功（画面計測）'),('reservation',1,'作品ページ'),('reservation',2,'予約フォーム表示'),('reservation',3,'フォーム入力'),('reservation',4,'予約情報送信'),('reservation',5,'メール認証操作'),('reservation',6,'予約完了（画面計測）')),
+  amax AS (SELECT max(CASE WHEN a IS NOT NULL THEN 1 ELSE 0 END) x FROM f),
+  cohort AS (SELECT 'artist' kind,a,b,c,d,NULL v,z FROM f UNION ALL SELECT 'consult',b,b,c,d,NULL,z FROM f UNION ALL SELECT 'reservation',a,b,c,d,v,z FROM p)
+  SELECT st.funnel,st.step,st.label,count(CASE WHEN co.a IS NOT NULL AND
+  CASE WHEN st.funnel='artist' THEN CASE st.step WHEN 1 THEN 1 WHEN 2 THEN co.b>=co.a WHEN 3 THEN co.b>=co.a AND co.c>=co.b WHEN 4 THEN co.b>=co.a AND co.c>=co.b AND co.d>=co.c ELSE co.b>=co.a AND co.c>=co.b AND co.d>=co.c AND co.z>=co.d END
+  WHEN st.funnel='consult' THEN CASE st.step WHEN 1 THEN 1 WHEN 2 THEN co.c>=co.a WHEN 3 THEN co.c>=co.a AND co.d>=co.c ELSE co.c>=co.a AND co.d>=co.c AND co.z>=co.d END
+  ELSE CASE st.step WHEN 1 THEN 1 WHEN 2 THEN co.b>=co.a WHEN 3 THEN co.b>=co.a AND co.c>=co.b WHEN 4 THEN co.b>=co.a AND co.c>=co.b AND co.d>=co.c WHEN 5 THEN co.b>=co.a AND co.c>=co.b AND co.d>=co.c AND co.v>=co.d ELSE co.b>=co.a AND co.c>=co.b AND co.d>=co.c AND co.v>=co.d AND co.z>=co.v END END THEN 1 END) sessions
+  FROM steps st LEFT JOIN cohort co ON co.kind=st.funnel GROUP BY st.funnel,st.step,st.label ORDER BY st.funnel,st.step`).bind(since).all()).results;
   result.transitions=(await env.DB.prepare("WITH v AS (SELECT page,lead(page) OVER(PARTITION BY session ORDER BY created_at,view) next_page,session FROM site_analytics_events WHERE source<>'qa' AND event='page_view' AND created_at>=?) SELECT page,next_page,count(*) count,count(DISTINCT session) sessions FROM v WHERE next_page IS NOT NULL AND page<>next_page GROUP BY page,next_page ORDER BY count DESC LIMIT 200").bind(since).all()).results;
   result.outcomes=(await env.DB.prepare("SELECT event,campaign,count(*) count,sum(quantity) quantity FROM site_analytics_outcomes WHERE created_at>=? GROUP BY event,campaign ORDER BY event,campaign").bind(since).all()).results;
   result.reservations=(await env.DB.prepare("SELECT campaign_id,count(*) people,coalesce(sum(quantity),0) quantity,coalesce(sum(CASE WHEN paid=1 THEN quantity ELSE 0 END),0) paid_quantity FROM reservations WHERE email_verified_at IS NOT NULL GROUP BY campaign_id ORDER BY campaign_id").all()).results;
