@@ -53,7 +53,7 @@ async function publicData(env, campaign) {
     reservationGoal: settings.reservation_goal, paidGoal: settings.paid_goal,
     capacity: settings.capacity, unlimited: isIzumiCampaign(campaign), guideAfterClose:isIzumiCampaign(campaign), addressAtPayment: false, reserved, paid, accepting: accepting && !lifecycle?.outcome, outcome:lifecycle?.outcome||null, paymentDeadline: payment?.deadline || "",
   };
-  return { ...data, status: statusFor(data) };
+  return { ...data, reservationMilestone: campaign.demo?null:reservationMilestone(data), status: statusFor(data) };
 }
 
 

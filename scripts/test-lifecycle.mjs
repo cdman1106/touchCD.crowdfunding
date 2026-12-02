@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 
 const src=await readFile(new URL("../dist/server/index.js",import.meta.url),"utf8");
-const makeWorker=new Function("fetch",src.replace("export default {","const testedWorker = {")+"\nreturn {worker:testedWorker, runPaymentAutomation, runFanNotices, runGrowthWeekly, decideCampaign, findCampaign, publicData, reservationTimeRemaining, reservationPeriodPercent, paymentGuideWindowOpen, automateGuidesAndReminders, issueStripeGuide};");
+const makeWorker=new Function("fetch",src.replace("export default {","const testedWorker = {")+"\nreturn {worker:testedWorker, runPaymentAutomation, runFanNotices, runGrowthWeekly, decideCampaign, findCampaign, publicData, reservationTimeRemaining, reservationPeriodPercent, reservationMilestone, paymentGuideWindowOpen, automateGuidesAndReminders, issueStripeGuide};");
 const origin="https://touchcd-crowdfunding.com";
 const secret="fixture-only-signing-secret-not-a-real-key";
 const tests=[];
@@ -391,3 +391,18 @@ async function growthFlow(){
   }finally{db.sql.close();}
 }
 await growthFlow();
+
+// Stretch goals are presentation only; initial payment thresholds are invariant.
+{
+  const {reservationMilestone:milestone}=makeWorker(()=>{throw Error("No external access");});
+  const initial={reservationGoal:35,paidGoal:25,capacity:10000,unlimited:true,accepting:true,guideAfterClose:true,campaign:{demo:false}};
+  for(const [reserved,target] of [[34,35],[35,50],[49,50],[50,75],[74,75],[75,100],[103,125]]){
+    const data={...initial,reserved}; const result=milestone(data);
+    check("stretch goal "+reserved+" → "+target,result.target===target&&data.reservationGoal===35&&data.paidGoal===25&&result.percent===Math.min(100,Math.floor(reserved/target*100)));
+  }
+  check("stretch goal gratitude",milestone({...initial,reserved:35}).note.includes("35個のご予約ありがとうございます！")&&milestone({...initial,reserved:35}).note.includes("次の目標は50個"));
+  check("stretch goal finite capacity",milestone({...initial,unlimited:false,capacity:40,reserved:35}).target===40);
+  check("stretch goal no increase after closure",milestone({...initial,reserved:50,accepting:false}).target===50);
+  check("stretch goal cancellation below original threshold",milestone({...initial,reserved:34}).target===35);
+  check("stretch goal other artist settings",milestone({...initial,reservationGoal:60,reserved:60}).target===75);
+}
