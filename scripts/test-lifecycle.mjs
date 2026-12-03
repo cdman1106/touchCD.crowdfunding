@@ -317,8 +317,7 @@ for(const name of ["app.js","manage.js"]){
   new Function(code);check("ブラウザ用JavaScript構文 "+name,true);
 }
 
-console.log("touchCD isolated lifecycle checks passed: "+tests.length);
-for(const label of tests)console.log("PASS "+label);
+
 
 
 async function growthFlow(){
@@ -406,3 +405,7 @@ await growthFlow();
   check("stretch goal cancellation below original threshold",milestone({...initial,reserved:34}).target===35);
   check("stretch goal other artist settings",milestone({...initial,reservationGoal:60,reserved:60}).target===75);
 }
+
+// Print success only after every test suite, including stretch goals, completes.
+console.log("touchCD isolated lifecycle checks passed: "+tests.length);
+for(const label of tests)console.log("PASS "+label);
