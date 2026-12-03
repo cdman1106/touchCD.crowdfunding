@@ -612,3 +612,25 @@ body:has(.fan-home) .header-cta{border-radius:24px;border-color:#be2448;padding:
 .izumi-period-dates time{font-variant-numeric:tabular-nums}
 .izumi-booking-progress .izumi-progress-block [hidden]{display:none!important}
 @media(max-width:740px){.izumi-page .izumi-booking-progress{padding:14px 11px}.izumi-booking-progress .izumi-progress-block{padding:12px}.izumi-period-dates{font-size:10px}.izumi-booking-progress .izumi-summary-count strong{font-size:clamp(28px,9vw,40px)}}
+
+/* Reservation process: keep step headings and descriptions stacked at every viewport. */
+.izumi-simple-steps[role="list"],.izumi-landing-flow .izumi-simple-steps[role="list"]{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:10px;list-style:none;padding:0;margin:12px 0 0;counter-reset:izumi-step;
+}
+.izumi-simple-steps[role="list"]>li,.izumi-landing-flow .izumi-simple-steps[role="list"]>li{
+  counter-increment:izumi-step;display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:8px;min-width:0;padding:15px 16px;background:#302735;border:1px solid #624b60;border-radius:10px;color:#fff5f7;text-align:left;
+}
+.izumi-simple-steps>li>.izumi-step-heading{
+  display:flex;align-items:center;gap:9px;min-width:0;margin:0;font-size:16px;font-weight:750;line-height:1.45;color:#ffcfda;letter-spacing:normal;word-break:normal;overflow-wrap:break-word;
+}
+.izumi-simple-steps>li>.izumi-step-heading::before{
+  content:counter(izumi-step,decimal-leading-zero);flex:0 0 30px;width:30px;height:30px;display:grid;place-items:center;border-radius:50%;background:#523044;color:#ffe1eb;font-size:12px;line-height:1;font-variant-numeric:tabular-nums;
+}
+.izumi-simple-steps[role="list"]>li>p,.izumi-landing-flow .izumi-simple-steps[role="list"]>li>p{
+  display:block;width:100%;min-width:0;margin:0;color:#f0e3eb;font-size:14px;line-height:1.8;letter-spacing:normal;word-break:normal;overflow-wrap:break-word;
+}
+@media(max-width:740px){
+  .izumi-simple-steps[role="list"]>li,.izumi-landing-flow .izumi-simple-steps[role="list"]>li{padding:12px 13px;gap:7px}
+  .izumi-simple-steps>li>.izumi-step-heading{font-size:15px;gap:8px}
+  .izumi-simple-steps>li>.izumi-step-heading::before{flex-basis:27px;width:27px;height:27px}
+}
