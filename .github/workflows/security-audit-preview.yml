@@ -1,0 +1,30 @@
+name: Dependency security audit preview
+on:
+  push:
+    branches: [security-audit-dec05]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Audit exact locked dependencies
+        run: |
+          npm audit --json > /tmp/audit-before.json || true
+          node -e 'const a=require("/tmp/audit-before.json"); console.log(JSON.stringify(a,null,2)); if(!a.metadata || !a.vulnerabilities) process.exit(1)'
+          npm audit --omit=dev --json
+      - name: Attempt compatible lockfile-only remediation
+        run: |
+          npm audit fix --package-lock-only --ignore-scripts --no-fund || true
+          npm audit --json > /tmp/audit-after.json || true
+          node -e 'const a=require("/tmp/audit-after.json"); console.log(JSON.stringify(a,null,2)); if(!a.metadata || !a.vulnerabilities) process.exit(1)'
+          git diff -- package.json package-lock.json
+      - name: Test compatible remediation
+        run: |
+          npm ci --no-fund
+          npm run build
