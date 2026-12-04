@@ -406,6 +406,57 @@ await growthFlow();
   check("stretch goal other artist settings",milestone({...initial,reservationGoal:60,reserved:60}).target===75);
 }
 
+
+async function giftFlow(){
+  const db=localDB(),stripe=simulateStripe(),mail=[];
+  const {worker,runPaymentAutomation}=makeWorker(stripe.fakeFetch);
+  const env={DB:db,SHOW_DEMO_CAMPAIGNS:"0",RESERVATIONS_OPEN:"1",MAIL_PROVIDER:"cloudflare",MAIL_FROM:"fixture@example.test",EMAIL_VERIFICATION_SECRET:secret,STRIPE_SECRET_KEY:"fixture-only-api-key",STRIPE_WEBHOOK_SECRET:secret,STRIPE_PAYMENTS_ENABLED:"1",ADMIN_EMAIL:"admin@example.test",EMAIL:{async send(msg){mail.push(msg);}}};
+  const q="?artist=gift&project=gift";
+  const req=(path,method="GET",body,contentType="application/json",originHeader=origin)=>worker.fetch(new Request(origin+path,{method,headers:{Origin:originHeader,"Content-Type":contentType},...(body===undefined?{}:{body:contentType==="application/json"?JSON.stringify(body):new URLSearchParams(body)})}),env);
+  const form=(path,quantity,originHeader)=>req(path,"POST",{gift_action:"increase",quantity},"application/x-www-form-urlencoded",originHeader);
+  async function reserve(email,attribution){
+    const vr=await req("/api/verify-email"+q,"POST",{email});assert.equal(vr.status,200);
+    const {verificationId}=await vr.json(),code=mail.at(-1).text.match(/認証コード：(\d{6})/)[1];
+    const r=await req("/api/reservations"+q,"POST",{name:"Fixture",email,quantity:1,verificationId,code,consent:true,price:3000,fulfillment:"shipping",shippingFee:500,postalCode:"1234567",shippingAddress:"Fixture address",attribution});
+    assert.equal(r.status,201);const id=(await r.json()).id;return {id,mail:mail.at(-1).text};
+  }
+  try{
+    await req("/api/campaign"+q);
+    const future=new Date(Date.now()+86400000).toISOString(),deadline=new Date(Date.now()+3*86400000).toISOString();
+    db.sql.prepare("INSERT INTO artists(slug,name) VALUES(?,?)").run("gift","Gift artist");
+    db.sql.prepare("INSERT INTO projects(id,artist_slug,slug,title,price,deadline,visibility,reservation_open,shipping_fee,pickup,shipping_note) VALUES(?,?,?,?,?,?,?,?,?,?,?)").run("gift","gift","gift","Gift fixture",3000,future,"listed",1,500,"Fixture pickup","Fixture delivery");
+    db.sql.prepare("INSERT INTO campaign_settings(campaign_id,reservation_goal,paid_goal,capacity) VALUES(?,?,?,?)").run("gift",3,2,6);
+    db.sql.prepare("INSERT INTO project_payment_settings(campaign_id,deadline) VALUES(?,?)").run("gift",deadline);
+    db.sql.prepare("INSERT INTO automation_campaigns(campaign_id,enabled,refunds_enabled) VALUES(?,1,1)").run("gift");
+    const a=await reserve("gift-one@example.test");
+    const edit=new URL(a.mail.match(/追加予約：(https:\/\/\S+)/)[1]).pathname;
+    const share=new URL(a.mail.match(/紹介専用URL：(https:\/\/\S+)/)[1]);
+    check("gift reservation email has private edit and separate referral",edit.includes("/gift-reservation/")&&!share.href.includes(a.id));
+    check("gift edit forged signature blocked",(await req(edit.slice(0,-1)+(edit.endsWith("a")?"b":"a"))).status===404);
+    check("gift edit cross-origin blocked",(await form(edit,2,"https://invalid.example.test")).status===409);
+    check("gift free reservation increase",(await form(edit,2)).status===303&&db.sql.prepare("SELECT quantity FROM reservations WHERE id=?").get(a.id).quantity===2);
+    check("gift free quantity tracked",db.sql.prepare("SELECT reserve_added FROM gift_orders WHERE reservation_id=?").get(a.id).reserve_added===1);
+    const b=await reserve("gift-two@example.test",{source:share.searchParams.get("utm_source"),medium:"referral"});
+    check("gift referral validated and recorded",db.sql.prepare("SELECT source FROM fan_attribution WHERE reservation_id=?").get(b.id).source===share.searchParams.get("utm_source"));
+    await runPaymentAutomation(env);
+    const o=db.sql.prepare("SELECT * FROM stripe_orders WHERE reservation_id=?").get(a.id);
+    const link="/payment/"+o.token+"?via=guide";
+    check("gift guide contains invitation and tagged link",mail.some(m=>m.subject.includes("お支払いのご案内")&&m.text.includes(link)&&m.text.includes("プレゼント")));
+    check("gift free change forbidden after guide",(await form(edit,3)).status!==303);
+    check("gift payment increase before Stripe",(await form(link,3)).status===303);
+    check("gift atomic payment quantities and tracking",db.sql.prepare("SELECT quantity FROM reservations WHERE id=?").get(a.id).quantity===3&&db.sql.prepare("SELECT quantity FROM stripe_orders WHERE reservation_id=?").get(a.id).quantity===3&&db.sql.prepare("SELECT payment_added FROM gift_orders WHERE reservation_id=?").get(a.id).payment_added===1);
+    const page=await (await req(link)).text();
+    check("gift payment page updates total",page.includes("9,500")&&page.includes('name="expected_quantity" value="3"'));
+    check("gift stale checkout total rejected",(await req(link,"POST",{expected_quantity:"2"},"application/x-www-form-urlencoded")).status===409);
+    const checkout=await req(link,"POST",{expected_quantity:"3"},"application/x-www-form-urlencoded");
+    check("gift Stripe total exact incl shipping",checkout.status===303&&[...stripe.sessions.values()].some(x=>x.amount_total===9500));
+    check("gift amount frozen after checkout",(await form(link,4)).status===409);
+    check("gift email checkout attribution",db.sql.prepare("SELECT guide_checkout FROM gift_orders WHERE reservation_id=?").get(a.id).guide_checkout===1);
+    check("gift report requires admin",(await req("/api/manage/gift-report?id=gift")).status===401);
+  }finally{db.sql.close();}
+}
+await giftFlow();
+
 // Print success only after every test suite, including stretch goals, completes.
 console.log("touchCD isolated lifecycle checks passed: "+tests.length);
 for(const label of tests)console.log("PASS "+label);

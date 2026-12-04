@@ -88,15 +88,16 @@ async function startStripeCheckout(request,env,token){
     const rows=[["作品",o.title],["数量",o.quantity+"個"],["税込単価",amount(o.unit_price)],["送料（注文単位）",amount(o.shipping_fee)],["お支払い総額",amount(o.unit_price*o.quantity+o.shipping_fee)],["支払方法・期限","クレジットカード・対応デビットカード・PayPay・Apple Pay・Google Pay・銀行振込（決済画面に表示される場合）。振込は期限内の入金確認が必要です。／"+deadline+"（日本時間）"],["受取方法・時期",delivery+"／"+schedule],["配送・受取の注意",o.fulfillment==="shipping"?postalDeliveryNote+" 発送から10日経っても届かない場合はお問い合わせください。住所誤り等による返送の再発送は実費負担。":"支払い完了メールを提示。お客様都合で会場受取当日に受け取れない場合、国内配送への変更手数料1,000円＋送料500円（合計1,500円・税込／注文）が別途必要。主催者・当方の事情による変更には変更手数料なし。"],["キャンセル・返品","決済後のお客様都合のキャンセル・返品・交換は不可。不備・誤配送は受取後7日以内を目安にtouchCDへご連絡ください。法令上の権利は制限しません。"],["製造不成立・中止","商品代金・送料を全額返金します。"],["利用条件","NFC対応端末と通信環境が必要です。音源・利用期間等は作品ページでご確認ください。"]];
     const summary='<dl class="commerce-details">'+rows.map(([k,v])=>'<div><dt>'+escaped(k)+'</dt><dd>'+escaped(v)+'</dd></div>').join("")+'</dl>';
     const c=await findCampaign(env,{id:o.campaign_id},true);
-    let gift="";if(c&&o.guide_sent_at&&!o.session_id&&o.session_expires===0&&o.quantity<5&&!final?.outcome){try{const ref=await giftOrder(env,c,o.reservation_id,o.quantity,o.unit_price);gift='<h2>自分へのひとつ、大切な人へのもうひとつ。</h2>'+giftSelect(o.quantity,o.unit_price,o.shipping_fee)+'<p>追加購入は任意です。<a href="'+escaped(giftShare(c,ref))+'">紹介用作品ページ</a></p>';}catch{}}
+    let gift="";if(c&&o.guide_sent_at&&!o.session_id&&o.session_expires===0&&o.generation===0&&o.quantity<5&&!final?.outcome){try{const ref=await giftOrder(env,c,o.reservation_id,o.quantity,o.unit_price);gift='<h2>自分へのひとつ、大切な人へのもうひとつ。</h2>'+giftSelect(o.quantity,o.unit_price,o.shipping_fee)+'<p>追加購入は任意です。<a href="'+escaped(giftShare(c,ref))+'">紹介用作品ページ</a></p>';}catch{}}
     return paymentPage(request,"touchCD お支払い内容の確認","内容をご確認のうえStripe決済画面へ進んでください。",summary+gift+'<p><a href="'+escaped(link)+'">作品・注意事項を見る</a> ／ <a href="/tokushoho">取引条件・お問い合わせ</a></p><form method="post"><input type="hidden" name="expected_quantity" value="'+o.quantity+'"><button type="submit" class="primary">お支払い方法を選ぶ</button></form>');
   }
   if(request.method!=="POST"||request.headers.get("Origin")!==stripeOrigin)return paymentPage(request,"操作を確認できません","メールのリンクからやり直してください。","",403);
+  const confirmedQuantity=o.quantity;
   if((request.headers.get("Content-Type")||"").includes("application/x-www-form-urlencoded")){
     const form=await request.clone().formData();
     if(form.get("gift_action")==="increase"){
       const c=await findCampaign(env,{id:o.campaign_id},true);
-      if(!c||!o.guide_sent_at||o.session_id||o.session_expires!==0||final?.outcome||!await giftIncrease(request,env,c,o,"payment"))return paymentPage(request,"個数を変更できません","決済開始済み、受付上限または期限をご確認ください。","",409);
+      if(!c||!o.guide_sent_at||o.session_id||o.session_expires!==0||o.generation!==0||final?.outcome||!await giftIncrease(request,env,c,o,"payment"))return paymentPage(request,"個数を変更できません","決済開始済み、受付上限または期限をご確認ください。","",409);
       return new Response(null,{status:303,headers:{Location:new URL(request.url).pathname+new URL(request.url).search,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
     }
     if(form.has("expected_quantity")&&Number(form.get("expected_quantity"))!==o.quantity)return paymentPage(request,"購入個数が変更されています","メールのリンクから最新の合計をご確認ください。","",409);
@@ -114,9 +115,10 @@ async function startStripeCheckout(request,env,token){
   const now=Math.floor(Date.now()/1000);
   if(o.session_expires===0){
     if(o.deadline-now<1860)return paymentPage(request,"支払期限間近","新しい決済を開始できません。touchCDへお問い合わせください。","",409);
-    await db.prepare("UPDATE stripe_orders SET generation=generation+1,session_expires=? WHERE reservation_id=? AND session_id IS NULL AND session_expires=0").bind(Math.min(o.deadline,now+23*3600),o.reservation_id).run();
+    await db.prepare("UPDATE stripe_orders SET generation=generation+1,session_expires=? WHERE reservation_id=? AND session_id IS NULL AND session_expires=0 AND quantity=?").bind(Math.min(o.deadline,now+23*3600),o.reservation_id,confirmedQuantity).run();
     o=await stripeOrder(db,token);
   }
+  if(o.quantity!==confirmedQuantity||o.quantity!==o.current_quantity||o.session_expires===0)return paymentPage(request,"購入内容が変更されました","メールのリンクを開き、最新の合計をご確認ください。","",409);
   if(o.paid||o.session_id)return paymentPage(request,"決済状況を確認しています","メールのリンクをもう一度開いてください。","",409);
   if(o.session_expires-now<1800)return paymentPage(request,"決済の再開が必要です","安全のためtouchCDへお問い合わせください。","",409);
   if(new URL(request.url).searchParams.get("via")==="guide"){try{await ensureGift(db);await db.prepare("UPDATE gift_orders SET guide_checkout=1 WHERE reservation_id=?").bind(o.reservation_id).run();}catch{}}

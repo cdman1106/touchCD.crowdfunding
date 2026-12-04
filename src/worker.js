@@ -203,8 +203,8 @@ async function giftIncrease(request,env,c,o,phase){
   let statements;
   if(phase==="payment"){
     statements=[
-      db.prepare(base+" AND EXISTS(SELECT 1 FROM stripe_orders WHERE reservation_id=reservations.id AND quantity=? AND session_id IS NULL AND session_expires=0 AND guide_sent_at IS NOT NULL AND deadline>unixepoch() AND payment_intent IS NULL)"+guard).bind(q,o.reservation_id,c.id,o.quantity,o.quantity,...cap),
-      db.prepare("UPDATE stripe_orders SET quantity=? WHERE reservation_id=? AND quantity=? AND session_id IS NULL AND session_expires=0 AND EXISTS(SELECT 1 FROM reservations WHERE id=? AND quantity=? AND paid=0) AND changes()=1").bind(q,o.reservation_id,o.quantity,o.reservation_id,q),
+      db.prepare(base+" AND EXISTS(SELECT 1 FROM stripe_orders WHERE reservation_id=reservations.id AND quantity=? AND session_id IS NULL AND session_expires=0 AND generation=0 AND guide_sent_at IS NOT NULL AND deadline>unixepoch() AND payment_intent IS NULL)"+guard).bind(q,o.reservation_id,c.id,o.quantity,o.quantity,...cap),
+      db.prepare("UPDATE stripe_orders SET quantity=? WHERE reservation_id=? AND quantity=? AND session_id IS NULL AND session_expires=0 AND generation=0 AND EXISTS(SELECT 1 FROM reservations WHERE id=? AND quantity=? AND paid=0) AND changes()=1").bind(q,o.reservation_id,o.quantity,o.reservation_id,q),
       db.prepare("UPDATE gift_orders SET "+stage+"="+stage+"+? WHERE reservation_id=? AND changes()=1").bind(q-o.quantity,o.reservation_id)
     ];
   }else{
@@ -227,7 +227,7 @@ async function giftReservationPage(request,env,id,sig){
   const c=await findCampaign(env,{id:r.campaign_id},true);
   if(!c||c.demo)return paymentPage(request,"予約確認","作品をご確認ください。","",404);
   const ref=await giftOrder(env,c,id,r.quantity,c.price);
-  const share='<p>追加購入なしでも応援できます。</p><p><a href="'+escaped(giftShare(c,ref))+'">紹介用作品ページを開く</a></p><p style="">'+escaped(giftShare(c,ref))+'</p>';
+  const share='<p>追加購入なしでも応援できます。</p><p><a href="'+escaped(giftShare(c,ref))+'">紹介用作品ページを開く</a></p><p>'+escaped(giftShare(c,ref))+'</p>';
   if(r.paid||r.payment_url||!bookingOpen(env,c)||c.closesAt<=Date.now()||(await automationState(db,c.id))?.outcome)return paymentPage(request,"予約確認","現在は予約個数を変更できません。決済案内またはお問い合わせをご利用ください。",share);
   if(request.method==="POST"){
     if(!await giftIncrease(request,env,c,r,"reserve"))return paymentPage(request,"変更できませんでした","受付状況または個数をご確認ください。",share,409);
