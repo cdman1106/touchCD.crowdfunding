@@ -18,6 +18,7 @@ async function growthRefMember(db,c,id,email=""){
 }
 async function growthSource(db,c,b,email=""){
   const [source,medium]=fanSource(b);
+  if(/^gift-[a-f0-9]{32}$/.test(source)){await ensureGift(db);const ref=await db.prepare("SELECT 1 AS ok FROM gift_orders g JOIN reservations r ON r.id=g.reservation_id WHERE g.referral=? AND g.campaign_id=? AND lower(r.email)<>?").bind(source.slice(5),c.id,email).first();return ref?[source,"referral"]:["direct","none"];}
   if(!source.startsWith("fan-"))return [source,medium];
   await ensureGrowth(db);
   return await growthRefMember(db,c,source.slice(4),email)?[source,"referral"]:["direct","none"];

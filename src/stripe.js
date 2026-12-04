@@ -35,8 +35,9 @@ async function issueStripeGuide(request,env,campaign){
   const priorNotice=await db.prepare("SELECT state FROM automation_mail WHERE reservation_id=? AND kind=\'guide\'").bind(entry.id).first();
   if(priorNotice?.state==="sent"){await db.prepare("UPDATE stripe_orders SET guide_sent_at=? WHERE reservation_id=? AND guide_sent_at IS NULL").bind(new Date().toISOString(),entry.id).run();return json({saved:true,alreadySent:true});}
   if(!await claimNotice(db,entry.id,"guide"))return json({error:"案内送信の確認中です。"},409);
-  const guide=paymentGuide({...campaign,price:o.unit_price},{...entry,quantity:o.quantity,price:o.unit_price,shipping_fee:o.shipping_fee},new Date(o.deadline*1000).toISOString(),stripeOrigin+"/payment/"+o.token,stripeOrigin+"/tokushoho");
-  const sent=await sendMail(env,entry.email,guide.subject,guide.text,"stripe-guide/"+entry.id);
+  const guide=paymentGuide({...campaign,price:o.unit_price},{...entry,quantity:o.quantity,price:o.unit_price,shipping_fee:o.shipping_fee},new Date(o.deadline*1000).toISOString(),stripeOrigin+"/payment/"+o.token+"?via=guide",stripeOrigin+"/tokushoho");
+  let giftNote="";try{giftNote=await giftMail(env,campaign,entry.id,o.quantity,o.unit_price,"payment");}catch(e){console.warn("gift guide unavailable");}
+  const sent=await sendMail(env,entry.email,guide.subject,guide.text+(giftNote?"\n\n"+giftNote:""),"stripe-guide/"+entry.id);
   await finishNotice(db,entry.id,"guide",sent);
   if(!sent)return json({error:"決済案内の送信に失敗しました。同じリンクで再試行できます。"},503);
   await db.prepare("UPDATE stripe_orders SET guide_sent_at=? WHERE reservation_id=?").bind(new Date().toISOString(),entry.id).run();
@@ -86,9 +87,20 @@ async function startStripeCheckout(request,env,token){
     const link=project?(o.campaign_id===izumiCampaignId?"/works/izumi-wada":"/artists/"+encodeURIComponent(project.artist_slug)+"/"+encodeURIComponent(project.slug)):"/";
     const rows=[["作品",o.title],["数量",o.quantity+"個"],["税込単価",amount(o.unit_price)],["送料（注文単位）",amount(o.shipping_fee)],["お支払い総額",amount(o.unit_price*o.quantity+o.shipping_fee)],["支払方法・期限","クレジットカード・対応デビットカード・PayPay・Apple Pay・Google Pay・銀行振込（決済画面に表示される場合）。振込は期限内の入金確認が必要です。／"+deadline+"（日本時間）"],["受取方法・時期",delivery+"／"+schedule],["配送・受取の注意",o.fulfillment==="shipping"?postalDeliveryNote+" 発送から10日経っても届かない場合はお問い合わせください。住所誤り等による返送の再発送は実費負担。":"支払い完了メールを提示。お客様都合で会場受取当日に受け取れない場合、国内配送への変更手数料1,000円＋送料500円（合計1,500円・税込／注文）が別途必要。主催者・当方の事情による変更には変更手数料なし。"],["キャンセル・返品","決済後のお客様都合のキャンセル・返品・交換は不可。不備・誤配送は受取後7日以内を目安にtouchCDへご連絡ください。法令上の権利は制限しません。"],["製造不成立・中止","商品代金・送料を全額返金します。"],["利用条件","NFC対応端末と通信環境が必要です。音源・利用期間等は作品ページでご確認ください。"]];
     const summary='<dl class="commerce-details">'+rows.map(([k,v])=>'<div><dt>'+escaped(k)+'</dt><dd>'+escaped(v)+'</dd></div>').join("")+'</dl>';
-    return paymentPage(request,"touchCD お支払い内容の確認","内容をご確認のうえStripe決済画面へ進んでください。変更が必要な場合は決済せずtouchCDへお問い合わせください。",summary+'<p><a href="'+escaped(link)+'">作品・注意事項を見る</a> ／ <a href="/tokushoho">取引条件・お問い合わせ</a></p><form method="post"><button type="submit" class="primary">お支払い方法を選ぶ</button></form>');
+    const c=await findCampaign(env,{id:o.campaign_id},true);
+    let gift="";if(c&&o.guide_sent_at&&!o.session_id&&o.session_expires===0&&o.quantity<5&&!final?.outcome){try{const ref=await giftOrder(env,c,o.reservation_id,o.quantity,o.unit_price);gift='<h2>自分へのひとつ、大切な人へのもうひとつ。</h2>'+giftSelect(o.quantity,o.unit_price,o.shipping_fee)+'<p>追加購入は任意です。<a href="'+escaped(giftShare(c,ref))+'">紹介用作品ページ</a></p>';}catch{}}
+    return paymentPage(request,"touchCD お支払い内容の確認","内容をご確認のうえStripe決済画面へ進んでください。",summary+gift+'<p><a href="'+escaped(link)+'">作品・注意事項を見る</a> ／ <a href="/tokushoho">取引条件・お問い合わせ</a></p><form method="post"><input type="hidden" name="expected_quantity" value="'+o.quantity+'"><button type="submit" class="primary">お支払い方法を選ぶ</button></form>');
   }
   if(request.method!=="POST"||request.headers.get("Origin")!==stripeOrigin)return paymentPage(request,"操作を確認できません","メールのリンクからやり直してください。","",403);
+  if((request.headers.get("Content-Type")||"").includes("application/x-www-form-urlencoded")){
+    const form=await request.clone().formData();
+    if(form.get("gift_action")==="increase"){
+      const c=await findCampaign(env,{id:o.campaign_id},true);
+      if(!c||!o.guide_sent_at||o.session_id||o.session_expires!==0||final?.outcome||!await giftIncrease(request,env,c,o,"payment"))return paymentPage(request,"個数を変更できません","決済開始済み、受付上限または期限をご確認ください。","",409);
+      return new Response(null,{status:303,headers:{Location:new URL(request.url).pathname+new URL(request.url).search,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
+    }
+    if(form.has("expected_quantity")&&Number(form.get("expected_quantity"))!==o.quantity)return paymentPage(request,"購入個数が変更されています","メールのリンクから最新の合計をご確認ください。","",409);
+  }
   if(o.quantity!==o.current_quantity||o.shipping_fee!==o.current_shipping_fee)return paymentPage(request,"予約内容の確認が必要です","touchCDへお問い合わせください。","",409);
   if(o.session_id){
     const s=await stripeCall(env,"checkout/sessions/"+encodeURIComponent(o.session_id));
@@ -107,6 +119,7 @@ async function startStripeCheckout(request,env,token){
   }
   if(o.paid||o.session_id)return paymentPage(request,"決済状況を確認しています","メールのリンクをもう一度開いてください。","",409);
   if(o.session_expires-now<1800)return paymentPage(request,"決済の再開が必要です","安全のためtouchCDへお問い合わせください。","",409);
+  if(new URL(request.url).searchParams.get("via")==="guide"){try{await ensureGift(db);await db.prepare("UPDATE gift_orders SET guide_checkout=1 WHERE reservation_id=?").bind(o.reservation_id).run();}catch{}}
   const customer=await checkoutCustomer(env,o);
   const params={mode:"payment","excluded_payment_method_types[0]":"konbini",customer,locale:"ja",client_reference_id:o.reservation_id,"metadata[reservation_id]":o.reservation_id,"metadata[generation]":String(o.generation),"line_items[0][price_data][currency]":"jpy","line_items[0][price_data][unit_amount]":String(o.unit_price),"line_items[0][price_data][product_data][name]":o.title+" touchCD","line_items[0][quantity]":String(o.quantity),success_url:stripeOrigin+"/payment/"+token,cancel_url:stripeOrigin+"/payment/"+token,expires_at:String(o.session_expires),"adaptive_pricing[enabled]":"false"};
   if(o.shipping_fee)Object.assign(params,{"line_items[1][price_data][currency]":"jpy","line_items[1][price_data][unit_amount]":String(o.shipping_fee),"line_items[1][price_data][product_data][name]":"配送料","line_items[1][quantity]":"1"});
