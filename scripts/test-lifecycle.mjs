@@ -418,7 +418,7 @@ async function giftFlow(){
     const vr=await req("/api/verify-email"+q,"POST",{email});assert.equal(vr.status,200);
     const {verificationId}=await vr.json(),code=mail.at(-1).text.match(/認証コード：(\d{6})/)[1];
     const r=await req("/api/reservations"+q,"POST",{name:"Fixture",email,quantity:1,verificationId,code,consent:true,price:3000,fulfillment:"shipping",shippingFee:500,postalCode:"1234567",shippingAddress:"Fixture address",attribution});
-    assert.equal(r.status,201);const id=(await r.json()).id;return {id,mail:mail.at(-1).text};
+    assert.equal(r.status,201);const result=await r.json();return {id:result.id,gift:result.gift,mail:mail.at(-1).text};
   }
   try{
     await req("/api/campaign"+q);
@@ -432,6 +432,13 @@ async function giftFlow(){
     const edit=new URL(a.mail.match(/追加予約：(https:\/\/\S+)/)[1]).pathname;
     const share=new URL(a.mail.match(/紹介専用URL：(https:\/\/\S+)/)[1]);
     check("gift reservation email has private edit and separate referral",edit.includes("/gift-reservation/")&&!share.href.includes(a.id));
+    check("gift API returns matching public share and private edit",a.gift?.shareUrl===share.href&&a.gift.editPath===edit);
+    const pageHtml=await (await req("/artists/gift/gift")).text();
+    check("gift invitation visible in booking form and success markup",pageHtml.includes("自分へのひとつ、大切な人へのもうひとつ。")&&pageHtml.includes('id="reservation-share-actions"')&&pageHtml.includes("追加購入せずに紹介するだけでも応援"));
+    const beforeLookup=await req("/api/lookup-code"+q,"POST",{email:"gift-one@example.test"});
+    const lookupId=(await beforeLookup.json()).verificationId,lookupCode=mail.at(-1).text.match(/認証コード：(\d{6})/)[1];
+    const looked=await (await req("/api/lookup-reservations"+q,"POST",{email:"gift-one@example.test",verificationId:lookupId,code:lookupCode})).json();
+    check("gift existing verified reservation lookup recovers links",looked.reservations[0].gift?.editPath===edit&&looked.reservations[0].gift?.shareUrl===share.href);
     check("gift edit forged signature blocked",(await req(edit.slice(0,-1)+(edit.endsWith("a")?"b":"a"))).status===404);
     check("gift edit cross-origin blocked",(await form(edit,2,"https://invalid.example.test")).status===409);
     check("gift free reservation increase",(await form(edit,2)).status===303&&db.sql.prepare("SELECT quantity FROM reservations WHERE id=?").get(a.id).quantity===2);

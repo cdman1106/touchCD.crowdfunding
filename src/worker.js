@@ -180,11 +180,14 @@ function giftShare(c,ref){
   const u=new URL(releasePath(c),stripeOrigin);
   u.searchParams.set("utm_source","gift-"+ref);u.searchParams.set("utm_medium","referral");return u.href;
 }
-async function giftMail(env,c,id,q,price,stage){
+async function giftLinks(env,c,id,q,price){
   const ref=await giftOrder(env,c,id,q,price);
-  const share=giftShare(c,ref);
   const signature=await emailDigest(env,["gift-edit",c.id,id]);
-  const link=stripeOrigin+"/gift-reservation/"+id+"/"+signature;
+  return {shareUrl:giftShare(c,ref),editPath:"/gift-reservation/"+id+"/"+signature};
+}
+async function giftMail(env,c,id,q,price,stage,links){
+  const {shareUrl:share,editPath}=links||await giftLinks(env,c,id,q,price);
+  const link=stripeOrigin+editPath;
   return ["あなたの好きな音楽を、大切な人にも。","ご友人やご家族へのプレゼントに、もうひとつのtouchCDを贈ってみませんか？",stage==="reserve"?"受付期間中は追加予約ができます（今のお支払いは0円です）。\n追加予約："+link:"決済前の確認画面で個数を増やせます。元の個数のままでも大丈夫です。","追加購入せずに紹介するだけでも応援になります。\n紹介専用URL："+share].join("\n\n");
 }
 function giftSelect(current,price,shipping){
@@ -313,9 +316,9 @@ async function reserve(request, env, campaign) {
   }
   try{await recordFunnel(db,campaign,form.attribution?.visitor,"reserve_complete");}catch{}
   await recordSiteOutcome(db,"reservation_confirmed",campaign.id,quantity);
-  let giftNote="";try{giftNote=await giftMail(env,campaign,id,quantity,campaign.price,"reserve");}catch(e){console.warn("gift mail unavailable");}
-  const confirmationSent = await sendMail(env,email,"【touchCD】無料予約完了", [name+" 様","無料予約を受け付けました。現時点のお支払いは0円です。","作品："+campaign.title,"予約番号："+id.slice(0,8).toUpperCase(),"予約個数："+quantity+"個","受取方法："+(shipping?"自宅配送":"会場受取"),"商品代金は受取方法にかかわらず事前支払いです。会場での商品代金の支払いはできません。会場受取の場合は当日、支払い完了メールをご提示ください。",isIzumiCampaign(campaign)?"予約目標を満たした場合は、無料予約の締切後にこのメールアドレスへ支払い案内を送ります。":"成立条件を満たした場合は、このメールアドレスに支払い案内を送ります。","無料予約のキャンセルは予約ページからメール認証で行えます。","予約ページ："+new URL(releasePath(campaign),request.url).href,giftNote].filter(Boolean).join("\n\n"),"reservation-confirmation/"+id);
-  return json({ id, confirmationSent, fanToken: await emailDigest(env,["fan-message",campaign.id,id]) }, 201);
+  let gift=null,giftNote="";try{gift=await giftLinks(env,campaign,id,quantity,campaign.price);giftNote=await giftMail(env,campaign,id,quantity,campaign.price,"reserve",gift);}catch(e){console.warn("gift mail unavailable");giftNote="あなたの好きな音楽を、大切な人にも。ご友人やご家族へのプレゼントや作品の紹介で応援していただけます。予約確認画面から個数の追加・紹介リンクをご確認ください。";}
+  const confirmationSent = await sendMail(env,email,"【touchCD】無料予約完了", [name+" 様","無料予約を受け付けました。現時点のお支払いは0円です。","作品："+campaign.title,"予約番号："+id.slice(0,8).toUpperCase(),"予約個数："+quantity+"個",giftNote,"受取方法："+(shipping?"自宅配送":"会場受取"),"商品代金は受取方法にかかわらず事前支払いです。会場での商品代金の支払いはできません。会場受取の場合は当日、支払い完了メールをご提示ください。",isIzumiCampaign(campaign)?"予約目標を満たした場合は、無料予約の締切後にこのメールアドレスへ支払い案内を送ります。":"成立条件を満たした場合は、このメールアドレスに支払い案内を送ります。","無料予約のキャンセルは予約ページからメール認証で行えます。","予約ページ："+new URL(releasePath(campaign),request.url).href].filter(Boolean).join("\n\n"),"reservation-confirmation/"+id);
+  return json({ id, confirmationSent, gift, fanToken: await emailDigest(env,["fan-message",campaign.id,id]) }, 201);
 }
 
 async function cancelReservation(request, env, campaign) {
@@ -346,15 +349,16 @@ async function lookupReservations(request, env, campaign) {
   const check="id = ? AND campaign_id = ? AND email = ? AND expires_at > unixepoch('subsec') * 1000 AND attempts < 5";
   const args=[verificationId,campaign.id,email];
   const attempt=db.prepare("UPDATE email_verifications SET attempts=attempts+1 WHERE "+check+" AND digest<>?").bind(...args,digest);
-  const select=db.prepare("SELECT r.quantity,r.paid,r.fulfillment,r.shipping_fee,r.pickup_at,o.unit_price,o.deadline,o.token,o.guide_sent_at,f.status AS refund_status,a.outcome,d.status AS delivery_change_status,d.deadline AS delivery_deadline,d.token AS delivery_token,d.sent_at AS delivery_sent_at FROM reservations r LEFT JOIN stripe_orders o ON o.reservation_id=r.id LEFT JOIN automation_refunds f ON f.reservation_id=r.id LEFT JOIN automation_campaigns a ON a.campaign_id=r.campaign_id LEFT JOIN delivery_changes d ON d.reservation_id=r.id WHERE r.campaign_id=? AND r.email=? AND EXISTS (SELECT 1 FROM email_verifications WHERE "+check+" AND digest=?) ORDER BY r.created_at DESC LIMIT 100").bind(campaign.id,email,...args,digest);
+  const select=db.prepare("SELECT r.id,r.payment_url,r.quantity,r.paid,r.fulfillment,r.shipping_fee,r.pickup_at,o.unit_price,o.deadline,o.token,o.guide_sent_at,f.status AS refund_status,a.outcome,d.status AS delivery_change_status,d.deadline AS delivery_deadline,d.token AS delivery_token,d.sent_at AS delivery_sent_at FROM reservations r LEFT JOIN stripe_orders o ON o.reservation_id=r.id LEFT JOIN automation_refunds f ON f.reservation_id=r.id LEFT JOIN automation_campaigns a ON a.campaign_id=r.campaign_id LEFT JOIN delivery_changes d ON d.reservation_id=r.id WHERE r.campaign_id=? AND r.email=? AND EXISTS (SELECT 1 FROM email_verifications WHERE "+check+" AND digest=?) ORDER BY r.created_at DESC LIMIT 100").bind(campaign.id,email,...args,digest);
   const consume=db.prepare("DELETE FROM email_verifications WHERE "+check+" AND digest=?").bind(...args,digest);
   const [,rows,verified]=await db.batch([attempt,select,consume]);
   if(!verified.meta.changes)return json({error:"認証コードが違うか、有効期限が切れています。"},422);
   const now=Date.now()/1000;
-  return json({reservations:rows.results.map(r=>{
+  return json({reservations:await Promise.all(rows.results.map(async r=>{
     const eligible=!r.outcome&&!r.paid&&stripeReady(env)&&r.guide_sent_at&&r.deadline>now&&/^[a-f0-9-]{72}$/.test(r.token||"");
-    return {quantity:r.quantity,fulfillment:r.fulfillment,paid:Boolean(r.paid),received:Boolean(r.pickup_at),total:r.unit_price==null?null:r.unit_price*r.quantity+r.shipping_fee,deadline:r.deadline?new Date(r.deadline*1000).toISOString():null,deliveryChangeStatus:r.delivery_change_status||null,deliveryPaymentPath:r.paid&&r.delivery_change_status==="issued"&&r.delivery_sent_at&&r.delivery_deadline>now&&/^[a-f0-9-]{72}$/.test(r.delivery_token||"")?"/delivery-payment/"+r.delivery_token:null,status:r.refund_status==="succeeded"?"返金済み":r.outcome==="failed"?(r.paid?"製造不成立・返金対応中":"製造不成立"):r.paid?(r.pickup_at?(r.fulfillment==="shipping"?"発送済み":"受取済み"):"入金済み"):r.deadline&&r.deadline<=now?"支払期限終了":eligible?"お支払い受付中":"支払い案内待ち",paymentPath:eligible?"/payment/"+r.token:null};
-  })});
+    let gift=null;try{if(r.outcome!=="failed"){gift=await giftLinks(env,campaign,r.id,r.quantity,r.unit_price??campaign.price);if(r.paid||r.payment_url||r.outcome||!bookingOpen(env,campaign)||r.quantity>=5)gift.editPath=null;}}catch{console.warn("gift lookup unavailable");}
+    return {gift,quantity:r.quantity,fulfillment:r.fulfillment,paid:Boolean(r.paid),received:Boolean(r.pickup_at),total:r.unit_price==null?null:r.unit_price*r.quantity+r.shipping_fee,deadline:r.deadline?new Date(r.deadline*1000).toISOString():null,deliveryChangeStatus:r.delivery_change_status||null,deliveryPaymentPath:r.paid&&r.delivery_change_status==="issued"&&r.delivery_sent_at&&r.delivery_deadline>now&&/^[a-f0-9-]{72}$/.test(r.delivery_token||"")?"/delivery-payment/"+r.delivery_token:null,status:r.refund_status==="succeeded"?"返金済み":r.outcome==="failed"?(r.paid?"製造不成立・返金対応中":"製造不成立"):r.paid?(r.pickup_at?(r.fulfillment==="shipping"?"発送済み":"受取済み"):"入金済み"):r.deadline&&r.deadline<=now?"支払期限終了":eligible?"お支払い受付中":"支払い案内待ち",paymentPath:eligible?"/payment/"+r.token:null};
+  }))});
 }
 
 async function saveSettings(request, db, campaign) {

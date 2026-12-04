@@ -40,15 +40,11 @@ function initializeBooking() {
   const verification = $("verification-form");
 
   // Sharing does not require a second registration or another verification code.
-  function showReservationShare() {
-    $("reservation-share")?.remove();
-    const section = fanElement("section",null,"dialog-note");
-    section.id="reservation-share";
-    section.append(fanElement("h3","ご予約ありがとうございます。"),
-      fanElement("p","音楽が好きなご友人にも、この曲を届けてみませんか？ 登録や購入をお願いする必要はありません。"),
-      growthQuickShare(view),growthLink(view),
-      fanElement("p","紹介は任意です。予約情報や個人情報は共有されません。"));
-    $("finish-reserve").before(section);
+  function showReservationShare(result=null) {
+    const actions=$("reservation-share-actions");
+    if(!actions)return;
+    actions.replaceChildren();
+    actions.append(reservationGiftActions(view,result?.gift,reservation?.quantity??1));
   }
 
   function updateReservationCountdown(){
@@ -127,7 +123,7 @@ function initializeBooking() {
     $("resend-code").disabled = false;
     $("change-email").disabled = false;
     $("booking-success").hidden = true;
-    $("reservation-share")?.remove();
+    $("reservation-share-actions")?.replaceChildren();
     $("booking-fan-message")?.remove();
     $("cancel-after-booking").hidden = true;
     form.hidden = false;
@@ -253,6 +249,7 @@ function initializeBooking() {
     $("change-email").disabled = true;
     set("verification-error", "");
     try {
+      let confirmedResult=null;
       if (data.campaign.demo) {
         if (code !== demoCode) throw new Error("サンプルコードをもう一度ご確認ください。");
         demoCount += reservation.quantity;
@@ -263,6 +260,7 @@ function initializeBooking() {
       } else {
         const result = await api("reservations", { ...reservation, verificationId, code, attribution: fanAttribution(view) });
         if (current !== round || !dialog.open) return;
+        confirmedResult=result;
         set("success-text", "メール認証が完了し、無料予約を受け付けました。条件を満たしたら同じアドレスへお支払いをご案内します。" + (result.confirmationSent ? "予約完了メールを送信しました。" : "予約は成立していますが、完了メールを送信できませんでした。"));
         set("booking-reference", `予約番号 ${result.id.slice(0, 8).toUpperCase()} ／ ${reservation.fulfillment === "shipping" ? "自宅配送" : "会場受取"}（番号を覚える必要はありません）${reservation.fulfillment === "shipping" ? "" : "。商品代金は事前支払いです。会場でのお支払いはできません。"}`);
         $("cancel-after-booking").hidden = false;
@@ -271,9 +269,7 @@ function initializeBooking() {
       }
       verification.hidden = true;
       $("booking-success").hidden = false;
-      if (!data.campaign.demo) {
-        try { showReservationShare(); } catch { /* Sharing must not affect a successful reservation. */ }
-      }
+      try { showReservationShare(confirmedResult); } catch { /* Static invitation remains visible. */ }
       const completion = $("success-text");
       completion.tabIndex = -1;
       completion.focus();
@@ -355,7 +351,7 @@ function initializeBooking() {
   $("lookup-restart").addEventListener("click",resetLookup);
   lookup.addEventListener("close",resetLookup);
   lookupEmail.addEventListener("submit",async event=>{event.preventDefault();const round=lookupRound,button=lookupEmail.querySelector("button");button.disabled=true;set("lookup-message","");try{const email=lookupEmail.elements.email.value.trim(),result=await api("lookup-code",{email});if(round!==lookupRound||!lookup.open)return;lookupAddress=email;lookupId=result.verificationId;lookupEmail.hidden=true;lookupCode.hidden=false;set("lookup-message","認証コードを送信しました。有効期限は10分です。");lookupCode.elements.code.focus();}catch(e){if(round===lookupRound)set("lookup-message",e.message);}finally{if(round===lookupRound)button.disabled=false;}});
-  lookupCode.addEventListener("submit",async event=>{event.preventDefault();const round=lookupRound,button=lookupCode.querySelector("button");button.disabled=true;set("lookup-message","");try{const result=await api("lookup-reservations",{email:lookupAddress,verificationId:lookupId,code:lookupCode.elements.code.value.trim()});if(round!==lookupRound||!lookup.open)return;lookupCode.hidden=true;lookupResults.replaceChildren();set("lookup-message",result.reservations.length?"ご予約内容":"この作品の予約は見つかりませんでした。");for(const row of result.reservations){const section=document.createElement("section");section.className="release-section";const title=document.createElement("h3");title.textContent=row.status;const info=document.createElement("p");info.textContent=row.quantity+"個 ／ "+(row.fulfillment==="shipping"?"自宅配送":"会場受取")+(row.total==null?"":" ／ "+money(row.total));section.append(title,info);if(row.deadline&&!row.paid){const p=document.createElement("p");p.textContent="支払期限："+new Date(row.deadline).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"})+"（日本時間）";section.append(p);}if(row.paymentPath&&/^\/payment\/[a-f0-9-]{72}$/.test(row.paymentPath)){const a=document.createElement("a");a.className="primary";a.href=row.paymentPath;a.textContent="お支払いへ進む";section.append(a);}if(row.deliveryChangeStatus){const d=document.createElement("p");d.textContent=row.deliveryChangeStatus==="paid"?"配送変更：お支払い済み":row.deliveryChangeStatus==="issued"?"配送変更：お支払い待ち":"配送変更：確認中";section.append(d);}if(row.deliveryPaymentPath&&/^\/delivery-payment\/[a-f0-9-]{72}$/.test(row.deliveryPaymentPath)){const a=document.createElement("a");a.className="primary";a.href=row.deliveryPaymentPath;a.textContent="配送変更1,500円のお支払い";section.append(a);}lookupResults.append(section);}}catch(e){if(round===lookupRound)set("lookup-message",e.message);}finally{if(round===lookupRound)button.disabled=false;}});
+  lookupCode.addEventListener("submit",async event=>{event.preventDefault();const round=lookupRound,button=lookupCode.querySelector("button");button.disabled=true;set("lookup-message","");try{const result=await api("lookup-reservations",{email:lookupAddress,verificationId:lookupId,code:lookupCode.elements.code.value.trim()});if(round!==lookupRound||!lookup.open)return;lookupCode.hidden=true;lookupResults.replaceChildren();set("lookup-message",result.reservations.length?"ご予約内容":"この作品の予約は見つかりませんでした。");for(const row of result.reservations){const section=document.createElement("section");section.className="release-section";const title=document.createElement("h3");title.textContent=row.status;const info=document.createElement("p");info.textContent=row.quantity+"個 ／ "+(row.fulfillment==="shipping"?"自宅配送":"会場受取")+(row.total==null?"":" ／ "+money(row.total));section.append(title,info);if(row.deadline&&!row.paid){const p=document.createElement("p");p.textContent="支払期限："+new Date(row.deadline).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"})+"（日本時間）";section.append(p);}if(row.paymentPath&&/^\/payment\/[a-f0-9-]{72}$/.test(row.paymentPath)){const a=document.createElement("a");a.className="primary";a.href=row.paymentPath;a.textContent="お支払いへ進む";section.append(a);}if(row.deliveryChangeStatus){const d=document.createElement("p");d.textContent=row.deliveryChangeStatus==="paid"?"配送変更：お支払い済み":row.deliveryChangeStatus==="issued"?"配送変更：お支払い待ち":"配送変更：確認中";section.append(d);}if(row.deliveryPaymentPath&&/^\/delivery-payment\/[a-f0-9-]{72}$/.test(row.deliveryPaymentPath)){const a=document.createElement("a");a.className="primary";a.href=row.deliveryPaymentPath;a.textContent="配送変更1,500円のお支払い";section.append(a);}if(row.gift){const gift=fanElement("section",null,"dialog-note");gift.append(fanElement("h3","あなたの好きな音楽を、大切な人にも。"),fanElement("p","追加予約や紹介で応援していただけます。"),reservationGiftActions(view,row.gift,row.quantity));section.append(gift);}lookupResults.append(section);}}catch(e){if(round===lookupRound)set("lookup-message",e.message);}finally{if(round===lookupRound)button.disabled=false;}});
   async function loadCampaign() {
     const response = await fetch(`/api/campaign?${params}`);
     if (!response.ok) throw new Error("予約状況を取得できませんでした。");
@@ -546,6 +542,25 @@ function addFanMessageAfterBooking(view,result,artist){
   $("finish-reserve").before(form);
 }
 
+
+function reservationGiftActions(view,gift,quantity){
+  const group=fanElement("div",null,"fan-community-actions");
+  const url=new URL(view.dataset.sharePath||"/artists/"+encodeURIComponent(view.dataset.artist)+"/"+encodeURIComponent(view.dataset.project),location.origin);
+  url.searchParams.set("utm_source","fan_share");url.searchParams.set("utm_medium","referral");
+  try{const shared=new URL(gift?.shareUrl);if(shared.origin===location.origin&&shared.pathname===url.pathname&&/^gift-[a-f0-9]{32}$/.test(shared.searchParams.get("utm_source")||"")&&shared.searchParams.get("utm_medium")==="referral"){url.search=shared.search;}}catch{}
+  const msg="好きな音楽を紹介します。touchCDの作品ページはこちらです。";
+  if(quantity<5&&/^\/gift-reservation\/[a-f0-9-]{36}\/[a-f0-9]{64}$/.test(gift?.editPath||"")){
+    const edit=fanElement("a","予約個数を増やす（今は0円）","primary");edit.href=gift.editPath;group.append(edit);
+  }
+  const line=fanElement("a","LINEで友達に紹介する","secondary");line.href="https://social-plugins.line.me/lineit/share?url="+encodeURIComponent(url.href)+"&text="+encodeURIComponent(msg);
+  const fb=fanElement("a","Facebookで紹介する","secondary");fb.href="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(url.href);
+  const status=fanElement("p");status.setAttribute("role","status");
+  const fallback=fanElement("input");fallback.type="text";fallback.readOnly=true;fallback.hidden=true;fallback.setAttribute("aria-label","紹介用URL");
+  const copy=async()=>{try{await navigator.clipboard.writeText(url.href);status.textContent="紹介URLをコピーしました。";}catch{fallback.value=url.href;fallback.hidden=false;fallback.focus();fallback.select();status.textContent="表示されたURLをコピーしてください。";}};
+  group.append(line,fb,fanButton("紹介URLをコピー",copy));
+  if(typeof navigator.share==="function")group.append(fanButton("ほかのアプリで紹介",async()=>{try{await navigator.share({title:"touchCDの作品紹介",text:msg,url:url.href});}catch(e){if(e.name!=="AbortError")await copy();}}));
+  group.append(status,fallback);return group;
+}
 
 function growthMusicUrl(view){
   const path=view.dataset.sharePath||"/artists/"+encodeURIComponent(view.dataset.artist)+"/"+encodeURIComponent(view.dataset.project);
