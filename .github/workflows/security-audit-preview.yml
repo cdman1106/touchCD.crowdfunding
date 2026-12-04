@@ -20,11 +20,13 @@ jobs:
           npm audit --omit=dev --json
       - name: Attempt compatible lockfile-only remediation
         run: |
-          npm audit fix --package-lock-only --ignore-scripts --no-fund || true
+          npm install --save-dev --save-exact --package-lock-only --ignore-scripts --no-fund wrangler@4.171.0
           npm audit --json > /tmp/audit-after.json || true
           node -e 'const a=require("/tmp/audit-after.json"); console.log(JSON.stringify(a,null,2)); if(!a.metadata || !a.vulnerabilities) process.exit(1)'
           git diff -- package.json package-lock.json
+          npm audit --audit-level=high
       - name: Test compatible remediation
         run: |
           npm ci --no-fund
           npm run build
+          node -e 'const fs=require("node:fs");for(const f of ["package.json","package-lock.json"]){const data=fs.readFileSync(f).toString("base64"); for(let i=0;i<data.length;i+=3000) console.log("LOCKDATA "+f+" "+i+" "+data.slice(i,i+3000))}'
