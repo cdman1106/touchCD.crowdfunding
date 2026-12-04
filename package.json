@@ -8,6 +8,10 @@
     "migrate": "wrangler d1 migrations apply touchcd-reservations --remote",
     "deploy": "npm run migrate && wrangler deploy"
   },
-  "devDependencies": { "wrangler": "4.165.0" },
-  "engines": { "node": ">=22.13" }
+  "devDependencies": {
+    "wrangler": "4.171.0"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
 }
