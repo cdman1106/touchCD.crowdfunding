@@ -487,6 +487,16 @@ async function loadFanAdmin(projectId){
   const counts=fanAdminEl("p","お気に入り "+(result.subscriptions.find(x=>x.scope==="favorite")?.count||0)+"人 ／ アーティストフォロー "+(result.subscriptions.find(x=>x.scope==="follow")?.count||0)+"人");
   if(result.growth){const g=result.growth;section.append(fanAdminEl("h3","アーティスト別ファン獲得"),fanAdminEl("p","無料ファン "+g.members+"人 ／ 紹介経由 "+g.referred+"人 ／ 週間通知 "+g.weekly+"人"),fanAdminEl("p","紹介訪問 "+g.visits+"セッション ／ 予約 "+g.reservations+"件・"+g.units+"個"));}
    section.append(counts,fanAdminEl("p","通知履歴："+(result.notices.map(n=>n.status+" "+n.count+"件").join(" / ")||"なし")));
+  const giftBox=fanAdminEl("section");giftBox.append(fanAdminEl("h3","追加購入・贈り物の効果（導入後）"));
+  const giftStatus=fanAdminEl("p","読み込み中");giftBox.append(giftStatus);section.append(giftBox);
+  try{
+    const g=await api("gift-report?id="+encodeURIComponent(projectId));
+    if(selected===projectId&&section.isConnected){
+      giftStatus.remove();
+      const rows=[["計測対象の予約",g.tracked_orders+"件"],["無料予約後に増えた個数",g.reserve_added_units+"個"],["決済前に増えた個数",g.payment_added_units+"個"],["入金済み追加購入率",g.extra_purchase_rate==null?"未集計":(100*g.extra_purchase_rate).toFixed(1)+"%（"+g.increased_paid_orders+"/"+g.paid_orders+"件）"],["入金済み追加個数",g.extra_paid_units+"個"],["決済案内リンク経由入金（返金前・送料込）",Number(g.guide_link_gross_sales).toLocaleString("ja-JP")+"円"],["紹介経由の認証済み予約",g.referral_reservations+"件・"+g.referral_units+"個"]];
+      const table=fanAdminEl("table");for(const [label,value] of rows){const row=fanAdminEl("tr");row.append(fanAdminEl("th",label),fanAdminEl("td",value));table.append(row);}giftBox.append(table,fanAdminEl("p","導入後に専用リンクを発行した予約のみ。メール経由は案内リンクから決済を開始した入金済み注文の合計で、純増効果や返金控除後の売上ではありません。","field-note"));
+    }
+  }catch(e){giftStatus.textContent="集計を取得できませんでした。";}
   section.append(fanAdminEl("h3","予約ファネル・離脱分析（導入後）"));
   const metrics=new Map((result.funnel||[]).map(x=>[x.event,Number(x.sessions)]));
   const steps=[["page_view","作品閲覧"],["reserve_open","予約フォームを開く"],["form_submit","入力完了・認証コードを要求"],["code_sent","認証コード送信成功"],["verify_attempt","認証実行"],["reserve_complete","予約完了"]];
