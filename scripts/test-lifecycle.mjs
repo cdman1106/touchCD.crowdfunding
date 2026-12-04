@@ -433,12 +433,15 @@ async function giftFlow(){
     const share=new URL(a.mail.match(/紹介専用URL：(https:\/\/\S+)/)[1]);
     check("gift reservation email has private edit and separate referral",edit.includes("/gift-reservation/")&&!share.href.includes(a.id));
     check("gift API returns matching public share and private edit",a.gift?.shareUrl===share.href&&a.gift.editPath===edit);
+    check("gift API quantity suggestion pricing",a.gift.maxQuantity===5&&a.gift.unitPrice===3000&&a.gift.shippingFee===500);
     const pageHtml=await (await req("/artists/gift/gift")).text();
-    check("gift invitation visible in booking form and success markup",pageHtml.includes("自分へのひとつ、大切な人へのもうひとつ。")&&pageHtml.includes('id="reservation-share-actions"')&&pageHtml.includes("追加購入せずに紹介するだけでも応援"));
+    check("gift invitation visible in booking form and success markup",pageHtml.includes("自分へのひとつ、大切な人へのもうひとつ。")&&pageHtml.includes('id="quantity-cards"')&&pageHtml.includes('id="quantity-shipping-benefit"')&&pageHtml.includes('id="reservation-share-actions"')&&pageHtml.includes("追加購入せずに紹介するだけでも応援"));
     const beforeLookup=await req("/api/lookup-code"+q,"POST",{email:"gift-one@example.test"});
     const lookupId=(await beforeLookup.json()).verificationId,lookupCode=mail.at(-1).text.match(/認証コード：(\d{6})/)[1];
     const looked=await (await req("/api/lookup-reservations"+q,"POST",{email:"gift-one@example.test",verificationId:lookupId,code:lookupCode})).json();
     check("gift existing verified reservation lookup recovers links",looked.reservations[0].gift?.editPath===edit&&looked.reservations[0].gift?.shareUrl===share.href);
+    const suggested=await (await req(edit+"?suggest=3")).text();
+    check("gift suggested quantity requires explicit confirmation",suggested.includes('<option value="3" selected>')&&suggested.includes("9,500")&&db.sql.prepare("SELECT quantity FROM reservations WHERE id=?").get(a.id).quantity===1);
     check("gift edit forged signature blocked",(await req(edit.slice(0,-1)+(edit.endsWith("a")?"b":"a"))).status===404);
     check("gift edit cross-origin blocked",(await form(edit,2,"https://invalid.example.test")).status===409);
     check("gift free reservation increase",(await form(edit,2)).status===303&&db.sql.prepare("SELECT quantity FROM reservations WHERE id=?").get(a.id).quantity===2);
@@ -464,6 +467,14 @@ async function giftFlow(){
 }
 await giftFlow();
 
+{
+  const js=await readFile(new URL("../public/app.js",import.meta.url),"utf8");
+  const start=js.indexOf("function quantityPlan"),end=js.indexOf("function initializeBooking");
+  const {quantityPlan,quantitySuggestion}=new Function(js.slice(start,end)+";return {quantityPlan,quantitySuggestion}")();
+  check("quantity cards preserve all 1–5 options",JSON.stringify(quantityPlan(5))===JSON.stringify({main:[1,3,5],other:[2,4]}));
+  check("quantity cards respect remaining capacity",JSON.stringify(quantityPlan(2))===JSON.stringify({main:[1],other:[2]}));
+  check("quantity suggestion respects capacity",quantitySuggestion(1,5)===3&&quantitySuggestion(3,5)===5&&quantitySuggestion(1,2)===0&&quantitySuggestion(5,5)===0);
+}
 // Print success only after every test suite, including stretch goals, completes.
 console.log("touchCD isolated lifecycle checks passed: "+tests.length);
 for(const label of tests)console.log("PASS "+label);

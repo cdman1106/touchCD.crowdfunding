@@ -180,6 +180,11 @@ function giftShare(c,ref){
   const u=new URL(releasePath(c),stripeOrigin);
   u.searchParams.set("utm_source","gift-"+ref);u.searchParams.set("utm_medium","referral");return u.href;
 }
+async function giftMaxQuantity(env,c,current){
+  if(isIzumiCampaign(c))return 5;
+  const [settings,counts]=await Promise.all([getSettings(env.DB,c),getCounts(env.DB,c)]);
+  return Math.min(5,Math.max(current,current+settings.capacity-counts.reserved-settings.offline_reserved));
+}
 async function giftLinks(env,c,id,q,price){
   const ref=await giftOrder(env,c,id,q,price);
   const signature=await emailDigest(env,["gift-edit",c.id,id]);
@@ -190,8 +195,9 @@ async function giftMail(env,c,id,q,price,stage,links){
   const link=stripeOrigin+editPath;
   return ["あなたの好きな音楽を、大切な人にも。","ご友人やご家族へのプレゼントに、もうひとつのtouchCDを贈ってみませんか？",stage==="reserve"?"受付期間中は追加予約ができます（今のお支払いは0円です）。\n追加予約："+link:"決済前の確認画面で個数を増やせます。元の個数のままでも大丈夫です。","追加購入せずに紹介するだけでも応援になります。\n紹介専用URL："+share].join("\n\n");
 }
-function giftSelect(current,price,shipping){
-  return '<form method="post"><input type="hidden" name="gift_action" value="increase"><label>購入・予約個数 <select name="quantity">'+Array.from({length:Math.max(1,5-current+1)},(_,i)=>current+i).map(n=>'<option value="'+n+'">'+n+'個 ／ '+escaped(amount(n*price+shipping))+'（税込'+(shipping?'・送料込':'')+'）</option>').join("")+'</select></label><p>送料は注文ごとに1回。追加購入は任意です。</p><button type="submit" class="primary">個数を変更する（まだ支払わない）</button></form>';
+function giftSelect(current,price,shipping,max=5,suggest=0){
+  const selected=Number.isInteger(suggest)&&suggest>current&&suggest<=max?suggest:current;
+  return '<form method="post"><input type="hidden" name="gift_action" value="increase"><label>購入・予約個数 <select name="quantity">'+Array.from({length:Math.max(1,max-current+1)},(_,i)=>current+i).map(n=>'<option value="'+n+'"'+(n===selected?' selected':'')+'>'+n+'個 ／ '+escaped(amount(n*price+shipping))+'（税込'+(shipping?'・送料込':'')+'）</option>').join("")+'</select></label><p>現在 '+current+'個。商品代金は '+escaped(amount(price))+'／個。送料は注文ごとに1回。追加購入は任意です。</p><button type="submit" class="primary">個数の変更を確定する（今は0円）</button></form>';
 }
 const giftCapacity="(?=1 OR (SELECT COALESCE(SUM(quantity),0) FROM reservations WHERE campaign_id=? AND id<>?)+?+COALESCE((SELECT offline_reserved FROM campaign_settings WHERE campaign_id=?),0)<=COALESCE((SELECT capacity FROM campaign_settings WHERE campaign_id=?),?))";
 async function giftIncrease(request,env,c,o,phase){
@@ -237,7 +243,8 @@ async function giftReservationPage(request,env,id,sig){
     return new Response(null,{status:303,headers:{Location:new URL(request.url).pathname,"Cache-Control":"no-store","Referrer-Policy":"no-referrer"}});
   }
   if(!["GET","HEAD"].includes(request.method))return paymentPage(request,"操作無効","メールからご確認ください。","",405);
-  return paymentPage(request,"大切な人にも音楽を","作品："+c.title+" ／ 現在"+r.quantity+"個。追加予約は無料で、商品代金は後日の事前支払いです。",(r.quantity<5?giftSelect(r.quantity,c.price,r.shipping_fee):"<p>1注文の上限は5個です。</p>")+share);
+  const max=await giftMaxQuantity(env,c,r.quantity),suggest=Number(new URL(request.url).searchParams.get("suggest"));
+  return paymentPage(request,"大切な人にも音楽を","作品："+c.title+" ／ 現在"+r.quantity+"個。追加予約は無料で、商品代金は後日の事前支払いです。",(r.quantity<max?giftSelect(r.quantity,c.price,r.shipping_fee,max,suggest):"<p>現在、追加できる個数はありません。</p>")+share);
 }
 async function giftReport(db,c){
   await ensureGift(db);await ensureFanFeatures(db);
@@ -316,7 +323,7 @@ async function reserve(request, env, campaign) {
   }
   try{await recordFunnel(db,campaign,form.attribution?.visitor,"reserve_complete");}catch{}
   await recordSiteOutcome(db,"reservation_confirmed",campaign.id,quantity);
-  let gift=null,giftNote="";try{gift=await giftLinks(env,campaign,id,quantity,campaign.price);giftNote=await giftMail(env,campaign,id,quantity,campaign.price,"reserve",gift);}catch(e){console.warn("gift mail unavailable");giftNote="あなたの好きな音楽を、大切な人にも。ご友人やご家族へのプレゼントや作品の紹介で応援していただけます。予約確認画面から個数の追加・紹介リンクをご確認ください。";}
+  let gift=null,giftNote="";try{gift=await giftLinks(env,campaign,id,quantity,campaign.price);gift.unitPrice=campaign.price;gift.shippingFee=shipping?campaign.shippingFee:0;gift.maxQuantity=await giftMaxQuantity(env,campaign,quantity);giftNote=await giftMail(env,campaign,id,quantity,campaign.price,"reserve",gift);}catch(e){console.warn("gift mail unavailable");giftNote="あなたの好きな音楽を、大切な人にも。ご友人やご家族へのプレゼントや作品の紹介で応援していただけます。予約確認画面から個数の追加・紹介リンクをご確認ください。";}
   const confirmationSent = await sendMail(env,email,"【touchCD】無料予約完了", [name+" 様","無料予約を受け付けました。現時点のお支払いは0円です。","作品："+campaign.title,"予約番号："+id.slice(0,8).toUpperCase(),"予約個数："+quantity+"個",giftNote,"受取方法："+(shipping?"自宅配送":"会場受取"),"商品代金は受取方法にかかわらず事前支払いです。会場での商品代金の支払いはできません。会場受取の場合は当日、支払い完了メールをご提示ください。",isIzumiCampaign(campaign)?"予約目標を満たした場合は、無料予約の締切後にこのメールアドレスへ支払い案内を送ります。":"成立条件を満たした場合は、このメールアドレスに支払い案内を送ります。","無料予約のキャンセルは予約ページからメール認証で行えます。","予約ページ："+new URL(releasePath(campaign),request.url).href].filter(Boolean).join("\n\n"),"reservation-confirmation/"+id);
   return json({ id, confirmationSent, gift, fanToken: await emailDigest(env,["fan-message",campaign.id,id]) }, 201);
 }
@@ -356,7 +363,7 @@ async function lookupReservations(request, env, campaign) {
   const now=Date.now()/1000;
   return json({reservations:await Promise.all(rows.results.map(async r=>{
     const eligible=!r.outcome&&!r.paid&&stripeReady(env)&&r.guide_sent_at&&r.deadline>now&&/^[a-f0-9-]{72}$/.test(r.token||"");
-    let gift=null;try{if(r.outcome!=="failed"){gift=await giftLinks(env,campaign,r.id,r.quantity,r.unit_price??campaign.price);if(r.paid||r.payment_url||r.outcome||!bookingOpen(env,campaign)||r.quantity>=5)gift.editPath=null;}}catch{console.warn("gift lookup unavailable");}
+    let gift=null;try{if(r.outcome!=="failed"){gift=await giftLinks(env,campaign,r.id,r.quantity,r.unit_price??campaign.price);gift.unitPrice=r.unit_price??campaign.price;gift.shippingFee=r.shipping_fee;gift.maxQuantity=await giftMaxQuantity(env,campaign,r.quantity);if(r.paid||r.payment_url||r.outcome||!bookingOpen(env,campaign)||r.quantity>=5)gift.editPath=null;}}catch{console.warn("gift lookup unavailable");}
     return {gift,quantity:r.quantity,fulfillment:r.fulfillment,paid:Boolean(r.paid),received:Boolean(r.pickup_at),total:r.unit_price==null?null:r.unit_price*r.quantity+r.shipping_fee,deadline:r.deadline?new Date(r.deadline*1000).toISOString():null,deliveryChangeStatus:r.delivery_change_status||null,deliveryPaymentPath:r.paid&&r.delivery_change_status==="issued"&&r.delivery_sent_at&&r.delivery_deadline>now&&/^[a-f0-9-]{72}$/.test(r.delivery_token||"")?"/delivery-payment/"+r.delivery_token:null,status:r.refund_status==="succeeded"?"返金済み":r.outcome==="failed"?(r.paid?"製造不成立・返金対応中":"製造不成立"):r.paid?(r.pickup_at?(r.fulfillment==="shipping"?"発送済み":"受取済み"):"入金済み"):r.deadline&&r.deadline<=now?"支払期限終了":eligible?"お支払い受付中":"支払い案内待ち",paymentPath:eligible?"/payment/"+r.token:null};
   }))});
 }

@@ -23,6 +23,14 @@ function reservationTimeRemaining(deadline,now=Date.now()){
 const money = (amount) => `¥${amount.toLocaleString("ja-JP")}`;
 const form = $("booking-form");
 if (form) initializeBooking();
+function quantityPlan(max){
+  const limit=Math.max(0,Math.min(5,Math.floor(Number(max)||0)));
+  return {main:[1,3,5].filter(n=>n<=limit),other:[2,4].filter(n=>n<=limit)};
+}
+function quantitySuggestion(current,max){
+  const limit=Math.max(0,Math.min(5,Math.floor(Number(max)||0)));
+  return [3,5].find(n=>n>current&&n<=limit)||0;
+}
 function initializeBooking() {
   const dialog = $("booking-dialog");
   const quantity = $("quantity");
@@ -94,6 +102,24 @@ function initializeBooking() {
     set("campaign-status", campaign.demo && !data.unlimited && booked >= capacity ? "サンプル・予定数到達" : data.status);
   }
 
+  function renderQuantityCards(){
+    const root=$("quantity-cards"),native=$("quantity-native");
+    if(!root||!native)return;
+    const plan=quantityPlan(quantity.options.length);
+    const options={1:["自分へのひとつ","好きな音楽をいつも手元に。"],3:["大切な人にも音楽を","自分用1個、友人や家族に2個。"],5:["音楽の輪をもっと広げる","自分用と、4人の音楽仲間や家族へ。"]};
+    root.replaceChildren();
+    const choose=n=>{quantity.value=String(n);quantity.dispatchEvent(new Event("change",{bubbles:true}));};
+    for(const n of plan.main){
+      const b=fanButton("",()=>choose(n),"quantity-choice");b.dataset.quantity=String(n);b.setAttribute("aria-pressed","false");
+      if(n===3)b.append(fanElement("span","プレゼントにおすすめ","quantity-recommend"));
+      const head=fanElement("span",null,"quantity-choice-head");head.append(fanElement("strong",n+"個"+(n===1?"":"セット")),fanElement("strong",money(n*data.campaign.price)));
+      const discs=fanElement("span",null,"quantity-discs");discs.setAttribute("aria-hidden","true");for(let i=0;i<n;i++)discs.append(fanElement("span",null,"quantity-disc"));
+      b.append(head,discs,fanElement("span",options[n][0],"quantity-purpose"),fanElement("span",options[n][1],"quantity-description"),fanElement("span","税込・送料別（配送の場合）","quantity-price-note"));root.append(b);
+    }
+    if(plan.other.length){const other=fanElement("div",null,"quantity-other");other.append(fanElement("span","その他の個数"));for(const n of plan.other){const b=fanButton(n+"個 ／ "+money(n*data.campaign.price),()=>choose(n),"quantity-choice quantity-small");b.dataset.quantity=String(n);b.setAttribute("aria-pressed","false");other.append(b);}root.append(other);}
+    native.hidden=true;root.hidden=false;
+  }
+
   function updateTotal() {
     const shipping = form.elements.fulfillment.value === "shipping" && !delivery.disabled;
     const fee = shipping ? data.campaign.shippingFee : 0;
@@ -104,6 +130,10 @@ function initializeBooking() {
     shippingFields.hidden = !showAddress;
     $("shipping-preview-note").hidden = !data.campaign.demo;
     if($("shipping-address-note"))$("shipping-address-note").hidden=!showAddress;
+    const count=Number(quantity.value);
+    $("quantity-cards")?.querySelectorAll("[data-quantity]").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.quantity)===count)));
+    const benefit=$("quantity-shipping-benefit");
+    if(benefit){benefit.hidden=!shipping||!fee;benefit.textContent=shipping&&fee?(count>1?"まとめて予約しても送料は1注文 "+money(fee)+"。1個あたり約"+money(Math.ceil(fee/count))+"です。":"何個予約しても送料は1注文 "+money(fee)+"。まとめて贈ると送料を抑えられます。"):"";}
     set("form-total", `今のお支払い 0円 ／ 後日のお支払い予定 ${money(data.campaign.price * Number(quantity.value) + fee)}（税込${shipping ? `・送料${money(fee)}込み` : ""}）`);
   }
 
@@ -130,6 +160,7 @@ function initializeBooking() {
     set("form-error", "");
     const remaining = data.unlimited ? 5 : data.capacity - data.reserved - demoCount;
     quantity.replaceChildren(...Array.from({ length: Math.min(5, remaining) }, (_, i) => new Option(`${i + 1}個`, i + 1)));
+    quantity.value="1";renderQuantityCards();
     document.querySelectorAll(".customer-field").forEach((field) => {
       const hidden = data.campaign.demo && !field.classList.contains("preview-field");
       field.hidden = hidden;
@@ -186,7 +217,7 @@ function initializeBooking() {
     verification.hidden = true;
     $("form-intro").hidden = false;
     form.hidden = false;
-    form.elements.email.disabled ? quantity.focus() : form.elements.email.focus();
+    form.elements.email.disabled ? ($("quantity-cards")?.querySelector("[aria-pressed=true]")||quantity).focus() : form.elements.email.focus();
   });
 
   async function api(path, body) {
@@ -550,7 +581,12 @@ function reservationGiftActions(view,gift,quantity){
   try{const shared=new URL(gift?.shareUrl);if(shared.origin===location.origin&&shared.pathname===url.pathname&&/^gift-[a-f0-9]{32}$/.test(shared.searchParams.get("utm_source")||"")&&shared.searchParams.get("utm_medium")==="referral"){url.search=shared.search;}}catch{}
   const msg="好きな音楽を紹介します。touchCDの作品ページはこちらです。";
   if(quantity<5&&/^\/gift-reservation\/[a-f0-9-]{36}\/[a-f0-9]{64}$/.test(gift?.editPath||"")){
-    const edit=fanElement("a","予約個数を増やす（今は0円）","primary");edit.href=gift.editPath;group.append(edit);
+    const max=Number(gift.maxQuantity??5),target=quantitySuggestion(quantity,max);
+    if(target&&Number.isSafeInteger(gift.unitPrice)&&gift.unitPrice>=0&&Number.isSafeInteger(gift.shippingFee)&&gift.shippingFee>=0){
+      const offer=fanElement("section",null,"quantity-upsell");offer.append(fanElement("h3","あと"+(target-quantity)+"個、音楽を贈りませんか？"),fanElement("p","合計"+target+"個。自分用と、友人や家族への贈り物に。"),fanElement("p","追加商品代金 "+money((target-quantity)*gift.unitPrice)+" ／ 後日のお支払い予定 "+money(target*gift.unitPrice+gift.shippingFee)+"（税込"+(gift.shippingFee?"・送料込":"")+"）"),fanElement("p",gift.shippingFee?"追加の送料はありません。今のお支払いは0円です。":"今のお支払いは0円です。"));
+      const suggested=fanElement("a","合計"+target+"個の追加内容を確認","primary");suggested.href=gift.editPath+"?suggest="+target;offer.append(suggested);group.append(offer);
+    }
+    if(max>quantity){const edit=fanElement("a","ほかの個数に変更する（今は0円）","secondary");edit.href=gift.editPath;group.append(edit);}
   }
   const line=fanElement("a","LINEで友達に紹介する","secondary");line.href="https://social-plugins.line.me/lineit/share?url="+encodeURIComponent(url.href)+"&text="+encodeURIComponent(msg);
   const fb=fanElement("a","Facebookで紹介する","secondary");fb.href="https://www.facebook.com/sharer/sharer.php?u="+encodeURIComponent(url.href);
