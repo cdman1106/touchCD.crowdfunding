@@ -197,7 +197,7 @@ async function giftMail(env,c,id,q,price,stage,links){
 }
 function giftSelect(current,price,shipping,max=5,suggest=0){
   const selected=Number.isInteger(suggest)&&suggest>current&&suggest<=max?suggest:current;
-  return '<form method="post"><input type="hidden" name="gift_action" value="increase"><label>購入・予約個数 <select name="quantity">'+Array.from({length:Math.max(1,max-current+1)},(_,i)=>current+i).map(n=>'<option value="'+n+'"'+(n===selected?' selected':'')+'>'+n+'個 ／ '+escaped(amount(n*price+shipping))+'（税込'+(shipping?'・送料込':'')+'）</option>').join("")+'</select></label><p>現在 '+current+'個。商品代金は '+escaped(amount(price))+'／個。送料は注文ごとに1回。追加購入は任意です。</p><button type="submit" class="primary">個数の変更を確定する（今は0円）</button></form>';
+  return '<form method="post"><input type="hidden" name="gift_action" value="increase"><label>購入・予約個数 <select name="quantity">'+Array.from({length:Math.max(1,max-current+1)},(_,i)=>current+i).map(n=>'<option value="'+n+'"'+(n===selected?' selected':'')+'>'+n+'個 ／ '+escaped(amount(n*price+shipping))+'（税込'+(shipping?'・送料込':'')+'）'+(shipping>0&&n>1?' ／ 送料 '+escaped(amount((n-1)*shipping))+'お得':'')+'</option>').join("")+'</select></label><p>現在 '+current+'個。商品代金は '+escaped(amount(price))+'／個。送料は注文ごとに1回。送料のお得額は自宅配送で1個ずつ別注文した場合との比較です。追加購入は任意です。</p><button type="submit" class="primary">個数の変更を確定する（今は0円）</button></form>';
 }
 const giftCapacity="(?=1 OR (SELECT COALESCE(SUM(quantity),0) FROM reservations WHERE campaign_id=? AND id<>?)+?+COALESCE((SELECT offline_reserved FROM campaign_settings WHERE campaign_id=?),0)<=COALESCE((SELECT capacity FROM campaign_settings WHERE campaign_id=?),?))";
 async function giftIncrease(request,env,c,o,phase){

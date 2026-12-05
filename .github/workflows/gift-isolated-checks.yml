@@ -1,7 +1,7 @@
 name: Gift purchase isolated checks
 on:
   push:
-    branches: [gift-purchase-preview, fix/gift-reservation-visibility, feat/quantity-gift-cards]
+    branches: [gift-purchase-preview, fix/gift-reservation-visibility, feat/quantity-gift-cards, feat/quantity-shipping-savings]
   pull_request:
     branches: [main]
 permissions:
