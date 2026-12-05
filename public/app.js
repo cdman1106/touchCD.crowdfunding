@@ -31,6 +31,9 @@ function quantitySuggestion(current,max){
   const limit=Math.max(0,Math.min(5,Math.floor(Number(max)||0)));
   return [3,5].find(n=>n>current&&n<=limit)||0;
 }
+function quantityShippingSavings(count,fee){
+  return Number.isInteger(count)&&count>=1&&Number.isSafeInteger(fee)&&fee>0?(count-1)*fee:0;
+}
 function initializeBooking() {
   const dialog = $("booking-dialog");
   const quantity = $("quantity");
@@ -114,9 +117,9 @@ function initializeBooking() {
       if(n===3)b.append(fanElement("span","プレゼントにおすすめ","quantity-recommend"));
       const head=fanElement("span",null,"quantity-choice-head");head.append(fanElement("strong",n+"個"+(n===1?"":"セット")),fanElement("strong",money(n*data.campaign.price)));
       const discs=fanElement("span",null,"quantity-discs");discs.setAttribute("aria-hidden","true");for(let i=0;i<n;i++)discs.append(fanElement("span",null,"quantity-disc"));
-      b.append(head,discs,fanElement("span",options[n][0],"quantity-purpose"),fanElement("span",options[n][1],"quantity-description"),fanElement("span","税込・送料別（配送の場合）","quantity-price-note"));root.append(b);
+      b.append(head,discs,fanElement("span",options[n][0],"quantity-purpose"),fanElement("span",options[n][1],"quantity-description"),fanElement("span","税込・送料別（配送の場合）","quantity-price-note"));const saving=quantityShippingSavings(n,data.campaign.shippingFee);if(saving>0)b.append(fanElement("span","自宅配送なら送料 "+money(saving)+"お得（1個ずつ別注文と比較）","quantity-savings"));root.append(b);
     }
-    if(plan.other.length){const other=fanElement("div",null,"quantity-other");other.append(fanElement("span","その他の個数"));for(const n of plan.other){const b=fanButton(n+"個 ／ "+money(n*data.campaign.price),()=>choose(n),"quantity-choice quantity-small");b.dataset.quantity=String(n);b.setAttribute("aria-pressed","false");other.append(b);}root.append(other);}
+    if(plan.other.length){const other=fanElement("div",null,"quantity-other");other.append(fanElement("span","その他の個数"));for(const n of plan.other){const b=fanButton(n+"個 ／ "+money(n*data.campaign.price),()=>choose(n),"quantity-choice quantity-small");b.dataset.quantity=String(n);b.setAttribute("aria-pressed","false");const saving=quantityShippingSavings(n,data.campaign.shippingFee);if(saving>0)b.append(fanElement("span","配送送料 "+money(saving)+"お得*","quantity-savings"));other.append(b);}root.append(other);}if(data.campaign.shippingFee>0&&plan.other.length)root.append(fanElement("span","* 自宅配送で1個ずつ別注文した場合との比較。会場受取は送料0円。","quantity-price-note"));
     native.hidden=true;root.hidden=false;
   }
 
@@ -133,7 +136,7 @@ function initializeBooking() {
     const count=Number(quantity.value);
     $("quantity-cards")?.querySelectorAll("[data-quantity]").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.quantity)===count)));
     const benefit=$("quantity-shipping-benefit");
-    if(benefit){benefit.hidden=!shipping||!fee;benefit.textContent=shipping&&fee?(count>1?"まとめて予約しても送料は1注文 "+money(fee)+"。1個あたり約"+money(Math.ceil(fee/count))+"です。":"何個予約しても送料は1注文 "+money(fee)+"。まとめて贈ると送料を抑えられます。"):"";}
+    if(benefit){benefit.hidden=!shipping||!fee;benefit.replaceChildren();if(shipping&&fee){if(count>1){const saving=quantityShippingSavings(count,fee);benefit.append(fanElement("strong","送料 "+money(saving)+"お得！","quantity-savings"),document.createTextNode(" 1個ずつ"+count+"回注文した場合 "+money(count*fee)+" → まとめて1回 "+money(fee)+"。1個あたり約"+money(Math.round(fee/count))+"。"));}else benefit.textContent="何個予約しても送料は1注文 "+money(fee)+"。まとめて贈ると送料を抑えられます。";}}
     set("form-total", `今のお支払い 0円 ／ 後日のお支払い予定 ${money(data.campaign.price * Number(quantity.value) + fee)}（税込${shipping ? `・送料${money(fee)}込み` : ""}）`);
   }
 
@@ -584,6 +587,7 @@ function reservationGiftActions(view,gift,quantity){
     const max=Number(gift.maxQuantity??5),target=quantitySuggestion(quantity,max);
     if(target&&Number.isSafeInteger(gift.unitPrice)&&gift.unitPrice>=0&&Number.isSafeInteger(gift.shippingFee)&&gift.shippingFee>=0){
       const offer=fanElement("section",null,"quantity-upsell");offer.append(fanElement("h3","あと"+(target-quantity)+"個、音楽を贈りませんか？"),fanElement("p","合計"+target+"個。自分用と、友人や家族への贈り物に。"),fanElement("p","追加商品代金 "+money((target-quantity)*gift.unitPrice)+" ／ 後日のお支払い予定 "+money(target*gift.unitPrice+gift.shippingFee)+"（税込"+(gift.shippingFee?"・送料込":"")+"）"),fanElement("p",gift.shippingFee?"追加の送料はありません。今のお支払いは0円です。":"今のお支払いは0円です。"));
+      if(gift.shippingFee>0)offer.append(fanElement("p","追加分を1個ずつ別注文する場合と比べ、送料 "+money(quantityShippingSavings(target-quantity+1,gift.shippingFee))+"お得。","quantity-savings"));
       const suggested=fanElement("a","合計"+target+"個の追加内容を確認","primary");suggested.href=gift.editPath+"?suggest="+target;offer.append(suggested);group.append(offer);
     }
     if(max>quantity){const edit=fanElement("a","ほかの個数に変更する（今は0円）","secondary");edit.href=gift.editPath;group.append(edit);}

@@ -441,7 +441,7 @@ async function giftFlow(){
     const looked=await (await req("/api/lookup-reservations"+q,"POST",{email:"gift-one@example.test",verificationId:lookupId,code:lookupCode})).json();
     check("gift existing verified reservation lookup recovers links",looked.reservations[0].gift?.editPath===edit&&looked.reservations[0].gift?.shareUrl===share.href);
     const suggested=await (await req(edit+"?suggest=3")).text();
-    check("gift suggested quantity requires explicit confirmation",suggested.includes('<option value="3" selected>')&&suggested.includes("9,500")&&db.sql.prepare("SELECT quantity FROM reservations WHERE id=?").get(a.id).quantity===1);
+    check("gift suggested quantity requires explicit confirmation",suggested.includes('<option value="3" selected>')&&suggested.includes("9,500")&&suggested.includes("送料 ¥1,000お得")&&db.sql.prepare("SELECT quantity FROM reservations WHERE id=?").get(a.id).quantity===1);
     check("gift edit forged signature blocked",(await req(edit.slice(0,-1)+(edit.endsWith("a")?"b":"a"))).status===404);
     check("gift edit cross-origin blocked",(await form(edit,2,"https://invalid.example.test")).status===409);
     check("gift free reservation increase",(await form(edit,2)).status===303&&db.sql.prepare("SELECT quantity FROM reservations WHERE id=?").get(a.id).quantity===2);
@@ -470,7 +470,9 @@ await giftFlow();
 {
   const js=await readFile(new URL("../public/app.js",import.meta.url),"utf8");
   const start=js.indexOf("function quantityPlan"),end=js.indexOf("function initializeBooking");
-  const {quantityPlan,quantitySuggestion}=new Function(js.slice(start,end)+";return {quantityPlan,quantitySuggestion}")();
+  const {quantityPlan,quantitySuggestion,quantityShippingSavings}=new Function(js.slice(start,end)+";return {quantityPlan,quantitySuggestion,quantityShippingSavings}")();
+  check("shipping savings compares separate orders",quantityShippingSavings(1,500)===0&&quantityShippingSavings(2,500)===500&&quantityShippingSavings(3,500)===1000&&quantityShippingSavings(4,500)===1500&&quantityShippingSavings(5,500)===2000);
+  check("shipping savings respects campaign price and free pickup",quantityShippingSavings(3,800)===1600&&quantityShippingSavings(5,0)===0&&quantityShippingSavings(3,null)===0);
   check("quantity cards preserve all 1–5 options",JSON.stringify(quantityPlan(5))===JSON.stringify({main:[1,3,5],other:[2,4]}));
   check("quantity cards respect remaining capacity",JSON.stringify(quantityPlan(2))===JSON.stringify({main:[1],other:[2]}));
   check("quantity suggestion respects capacity",quantitySuggestion(1,5)===3&&quantitySuggestion(3,5)===5&&quantitySuggestion(1,2)===0&&quantitySuggestion(5,5)===0);
